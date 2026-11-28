@@ -45,7 +45,10 @@ export class SupernoteSyncView extends ItemView {
   }
 
   async onOpen(): Promise<void> {
+    // Run signals drive live labels; the sync-status signal covers the
+    // syncInProgress flag, which flips after the last run signal.
     this.register(this.syncPlugin.onRunsChanged(() => this.render()));
+    this.register(this.syncPlugin.onSyncStatusChange(() => this.render()));
     this.render();
   }
 

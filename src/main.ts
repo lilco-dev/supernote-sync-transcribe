@@ -390,11 +390,26 @@ export default class SupernoteSyncPlugin extends Plugin {
     return active[0]?.label ?? null;
   }
 
-  // The sync sidebar re-renders on run-registry signals (start/label/finish);
-  // sync records its outcome before finishing its run, so signal order is
-  // always safe to render from.
+  // The sync sidebar re-renders on run-registry signals (start/label/finish)
+  // for live labels — but syncInProgress flips in a finally AFTER the last
+  // run signal, so the flag needs its own notification or the sidebar's
+  // final render still sees "running" and sticks on "Syncing…".
   onRunsChanged(listener: () => void): () => void {
     return this.runs.subscribe(listener);
+  }
+
+  private readonly syncStatusListeners = new Set<() => void>();
+
+  onSyncStatusChange(listener: () => void): () => void {
+    this.syncStatusListeners.add(listener);
+    return () => this.syncStatusListeners.delete(listener);
+  }
+
+  private setSyncInProgress(value: boolean): void {
+    this.syncInProgress = value;
+    for (const listener of this.syncStatusListeners) {
+      listener();
+    }
   }
 
   // Reveals the sync sidebar, opening a right-sidebar leaf for it first if
@@ -1602,7 +1617,7 @@ export default class SupernoteSyncPlugin extends Plugin {
       engine: "cloud",
       model: "mirror",
     });
-    this.syncInProgress = true;
+    this.setSyncInProgress(true);
     try {
       const transaction = await SyncManifestTransaction.open(
         this.vaultStore,
@@ -1682,7 +1697,7 @@ export default class SupernoteSyncPlugin extends Plugin {
       await this.reportError(error);
       throw error;
     } finally {
-      this.syncInProgress = false;
+      this.setSyncInProgress(false);
     }
   }
 
@@ -1779,7 +1794,7 @@ export default class SupernoteSyncPlugin extends Plugin {
       model: "upload",
     });
     activity.append("stdout", `Preparing ${file.path} for Supernote Cloud.\n`);
-    this.syncInProgress = true;
+    this.setSyncInProgress(true);
     try {
       activity.setLabel("Uploading to Supernote");
       const result = await new SendToSupernoteService({
@@ -1813,7 +1828,7 @@ export default class SupernoteSyncPlugin extends Plugin {
       await this.persistData(this.data).catch(() => undefined);
       await this.reportError(error);
     } finally {
-      this.syncInProgress = false;
+      this.setSyncInProgress(false);
     }
   }
 
@@ -1831,7 +1846,7 @@ export default class SupernoteSyncPlugin extends Plugin {
       return false;
     }
 
-    this.syncInProgress = true;
+    this.setSyncInProgress(true);
     const diagnosticOperation = await this.beginPerformanceOperation("sync");
     let diagnosticPeakBytes =
       this.notebookService?.snapshot().retainedBytes ?? 0;
@@ -2194,7 +2209,7 @@ export default class SupernoteSyncPlugin extends Plugin {
       await this.reportError(error);
       return false;
     } finally {
-      this.syncInProgress = false;
+      this.setSyncInProgress(false);
       window.clearInterval(diagnosticSampler);
       const diagnosticSettledBytes =
         this.notebookService?.snapshot().retainedBytes ?? 0;
@@ -2235,7 +2250,7 @@ export default class SupernoteSyncPlugin extends Plugin {
       model: "download",
     });
     activity.append("stdout", `Downloading ${remotePath}.\n`);
-    this.syncInProgress = true;
+    this.setSyncInProgress(true);
     try {
       const result = await this.createSyncService().mirrorFile({
         file,
@@ -2272,7 +2287,7 @@ export default class SupernoteSyncPlugin extends Plugin {
       await this.reportError(error);
       throw error;
     } finally {
-      this.syncInProgress = false;
+      this.setSyncInProgress(false);
     }
   }
 
@@ -2321,7 +2336,7 @@ export default class SupernoteSyncPlugin extends Plugin {
     if (this.mirrorMoveInProgress) {
       throw new Error("A Mirror move is already running");
     }
-    this.syncInProgress = true;
+    this.setSyncInProgress(true);
     const diagnosticOperation = await this.beginPerformanceOperation("export");
     let diagnosticPeakBytes =
       this.notebookService?.snapshot().retainedBytes ?? 0;
@@ -2380,7 +2395,7 @@ export default class SupernoteSyncPlugin extends Plugin {
       diagnosticFailureCategory = performanceFailureCategory(error);
       throw error;
     } finally {
-      this.syncInProgress = false;
+      this.setSyncInProgress(false);
       window.clearInterval(diagnosticSampler);
       const diagnosticSettledBytes =
         this.notebookService?.snapshot().retainedBytes ?? 0;
@@ -2457,7 +2472,7 @@ export default class SupernoteSyncPlugin extends Plugin {
       engine: "cloud",
       model: "pair",
     });
-    this.syncInProgress = true;
+    this.setSyncInProgress(true);
     try {
       const priorRemoteIds = new Set(
         Object.values(baseline.entries).map((entry) => entry.remoteId),
@@ -2517,7 +2532,7 @@ export default class SupernoteSyncPlugin extends Plugin {
       activity.finish("failed");
       throw error;
     } finally {
-      this.syncInProgress = false;
+      this.setSyncInProgress(false);
     }
   }
 
