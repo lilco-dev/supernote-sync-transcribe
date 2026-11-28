@@ -27,3 +27,15 @@ export const isInsideSendToSupernoteFolder = (
         normalizedPath.startsWith(`${normalizedFolder}/`)),
   );
 };
+
+// The one-way Mirror never touches the Paired folder's subtree — but only
+// while a pair actually exists. Disabling the pair keeps the pushFolder
+// setting around for re-enabling later, and that remembered value must not
+// keep excluding the folder from mirroring forever (the folder would list
+// as mirrored yet silently never download).
+export const isMirrorExcludedRemotePath = (
+  remotePath: string,
+  pushFolder: string,
+  pairEnabled: boolean,
+): boolean =>
+  pairEnabled && isInsideSendToSupernoteFolder(remotePath, pushFolder);

@@ -111,7 +111,7 @@ import {
   type MarkdownPdfPort,
 } from "./sync/send-to-supernote";
 import {
-  isInsideSendToSupernoteFolder,
+  isMirrorExcludedRemotePath,
   resolveSendToSupernoteEnabled,
 } from "./sync/send-to-supernote-policy";
 import { syncCompletionOutcome } from "./sync/sync-outcome";
@@ -1750,9 +1750,10 @@ export default class SupernoteSyncPlugin extends Plugin {
   }
 
   private isInPushFolder(remotePath: string): boolean {
-    return isInsideSendToSupernoteFolder(
+    return isMirrorExcludedRemotePath(
       remotePath,
       this.data.settings.pushFolder,
+      this.data.sendToSupernoteEnabled,
     );
   }
 
