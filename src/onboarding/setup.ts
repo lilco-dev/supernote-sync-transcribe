@@ -149,29 +149,32 @@ export const setupPrerequisites = (
       ? {
           id: "mirror",
           state: "satisfied",
-          detail: `Mirror folder: ${snapshot.mirrorFolder}.`,
+          detail: `One-way download from Cloud into "${snapshot.mirrorFolder}"; vault edits are not uploaded.`,
         }
       : {
           id: "mirror",
           state: "missing",
-          detail: "Choose an existing vault folder Obsidian can update.",
+          detail:
+            "Choose the vault folder Cloud content downloads into (one-way — vault edits are not uploaded).",
         },
     !snapshot.sendToSupernote.enabled
       ? {
           id: "send-to-supernote",
           state: "optional",
-          detail: "Optional — Paired folder is disabled.",
+          detail:
+            "Optional — two-way sync between one vault folder and one Cloud folder. Currently disabled.",
         }
       : snapshot.sendToSupernote.folder.trim()
         ? {
             id: "send-to-supernote",
             state: "satisfied",
-            detail: `Paired folder: ${snapshot.sendToSupernote.folder}.`,
+            detail: `Two-way sync: "${snapshot.sendToSupernote.folder}" ↔ Cloud.`,
           }
         : {
             id: "send-to-supernote",
             state: "missing",
-            detail: "Choose the Paired folder.",
+            detail:
+              "Choose the Cloud folder to sync two-way with a vault folder.",
           },
     transcriptionPrerequisite(snapshot),
   ];

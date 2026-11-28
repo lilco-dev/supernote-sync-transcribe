@@ -38,12 +38,14 @@ describe("setup prerequisites", () => {
       {
         id: "mirror",
         state: "missing",
-        detail: "Choose an existing vault folder Obsidian can update.",
+        detail:
+          "Choose the vault folder Cloud content downloads into (one-way — vault edits are not uploaded).",
       },
       {
         id: "send-to-supernote",
         state: "optional",
-        detail: "Optional — Paired folder is disabled.",
+        detail:
+          "Optional — two-way sync between one vault folder and one Cloud folder. Currently disabled.",
       },
       {
         id: "transcription",
@@ -156,14 +158,15 @@ describe("setup prerequisites", () => {
     expect(disabled.find((row) => row.id === "send-to-supernote")).toEqual({
       id: "send-to-supernote",
       state: "optional",
-      detail: "Optional — Paired folder is disabled.",
+      detail:
+        "Optional — two-way sync between one vault folder and one Cloud folder. Currently disabled.",
     });
     expect(
       enabledWithoutFolder.find((row) => row.id === "send-to-supernote"),
     ).toEqual({
       id: "send-to-supernote",
       state: "missing",
-      detail: "Choose the Paired folder.",
+      detail: "Choose the Cloud folder to sync two-way with a vault folder.",
     });
   });
 
@@ -189,7 +192,8 @@ describe("setup prerequisites", () => {
       firstBlocker: {
         id: "mirror",
         state: "missing",
-        detail: "Choose an existing vault folder Obsidian can update.",
+        detail:
+          "Choose the vault folder Cloud content downloads into (one-way — vault edits are not uploaded).",
       },
     });
   });

@@ -14,7 +14,8 @@ const prerequisites = [
   {
     id: "mirror" as const,
     state: "satisfied" as const,
-    detail: "Mirror folder: supernote.",
+    detail:
+      'One-way download from Cloud into "supernote"; vault edits are not uploaded.',
   },
   {
     id: "send-to-supernote" as const,

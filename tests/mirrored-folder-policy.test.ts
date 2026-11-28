@@ -121,7 +121,7 @@ describe("Mirrored folder policy", () => {
 
   it("summarizes the selected roots without listing their descendants", () => {
     expect(describeMirroredFolders([])).toBe(
-      "No folders mirrored yet. Browse Supernote Cloud to choose one.",
+      "None selected — use Browse cloud to pick Cloud folders to download.",
     );
     expect(describeMirroredFolders([folder("note", "/Note")])).toBe(
       "1 folder mirrored: Note.",
