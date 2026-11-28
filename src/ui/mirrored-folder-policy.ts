@@ -139,7 +139,7 @@ export const describeMirroredFolders = (
   folders: readonly MirroredCloudFolder[],
 ): string => {
   if (folders.length === 0) {
-    return "No folders mirrored yet. Browse Supernote Cloud to choose one.";
+    return "None selected — use Browse cloud to pick Cloud folders to download.";
   }
   const names = folders.map(
     (folder) =>

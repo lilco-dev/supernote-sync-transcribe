@@ -172,6 +172,27 @@ export const setupFlowView = (
           ),
       );
 
+    // Which Cloud folders download into the Mirror — previously only
+    // reachable from the settings tab, which made the one-way Mirror easy
+    // to miss next to the two-way Paired folder below.
+    const browseReason = !plugin.isLoggedIn
+      ? "Sign in to Supernote Cloud first."
+      : null;
+    new Setting(container)
+      .setName("Mirrored Cloud folders")
+      .setDesc(
+        `${plugin.mirroredFoldersDescription} One-way: Cloud changes download into the Mirror folder; vault edits are not uploaded.`,
+      )
+      .addButton((button) => {
+        button
+          .setButtonText("Browse cloud")
+          .setDisabled(Boolean(browseReason))
+          .onClick(() => plugin.openCloudBrowser(() => host.renderCurrent()));
+        if (browseReason) {
+          button.setTooltip(browseReason);
+        }
+      });
+
     const send = prerequisite(plugin, "send-to-supernote");
     const sendReason = !plugin.isLoggedIn
       ? "Sign in to Supernote Cloud first."

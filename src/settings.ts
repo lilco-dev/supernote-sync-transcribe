@@ -102,8 +102,10 @@ export class SupernoteSyncSettingTab extends PluginSettingTab {
       ? null
       : "Sign in to Supernote Cloud first.";
     new Setting(container)
-      .setName("Mirrored folders")
-      .setDesc(this.syncPlugin.mirroredFoldersDescription)
+      .setName("Mirrored Cloud folders")
+      .setDesc(
+        `${this.syncPlugin.mirroredFoldersDescription} One-way: Cloud changes download into the Mirror folder; vault edits are not uploaded. For two-way sync, use the Paired folder in setup.`,
+      )
       .addButton((button) => {
         button
           .setButtonText("Browse cloud")
