@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   isInsideSendToSupernoteFolder,
+  isMirrorExcludedRemotePath,
   resolveSendToSupernoteEnabled,
 } from "../src/sync/send-to-supernote-policy";
 
@@ -35,6 +36,35 @@ describe("Send to Supernote policy", () => {
     ).toBe(true);
     expect(
       isInsideSendToSupernoteFolder("/Note/Journal.note", "Document/Obsidian"),
+    ).toBe(false);
+  });
+});
+
+describe("isMirrorExcludedRemotePath", () => {
+  it("excludes the Paired folder's subtree while the pair is enabled", () => {
+    expect(
+      isMirrorExcludedRemotePath(
+        "/Document/Obsidian/a.note",
+        "Document/Obsidian",
+        true,
+      ),
+    ).toBe(true);
+    expect(
+      isMirrorExcludedRemotePath(
+        "/Note/Journal.note",
+        "Document/Obsidian",
+        true,
+      ),
+    ).toBe(false);
+  });
+
+  it("does not exclude the remembered folder once the pair is disabled", () => {
+    expect(
+      isMirrorExcludedRemotePath(
+        "/Document/Obsidian/a.note",
+        "Document/Obsidian",
+        false,
+      ),
     ).toBe(false);
   });
 });
