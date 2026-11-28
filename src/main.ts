@@ -17,6 +17,7 @@ import {
   SupernoteAuthExpiredError,
   SupernoteCloudClient,
   type RequestExecutor,
+  type SupernoteCloudRegion,
   type SupernoteVerificationChallenge,
   type SupernoteVerificationRequired,
 } from "./cloud/client";
@@ -80,7 +81,6 @@ import {
 import { SupernoteSyncSettingTab } from "./settings";
 import { AutomationAgentService } from "./sync/automation-agent";
 import { ChecksumService } from "./sync/checksum-service";
-import ChecksumWorker from "./sync/checksum.worker.ts?worker&inline";
 import {
   loadManifest,
   saveManifest,
@@ -179,6 +179,8 @@ import {
 } from "./viewer/state";
 
 export interface SupernoteSyncSettings {
+  /** Which Supernote Cloud deployment the account lives on (region-locked). */
+  cloudRegion: SupernoteCloudRegion;
   targetFolder: string;
   pushFolder: string;
   autoSyncMinutes: number;
@@ -216,6 +218,7 @@ export interface PairDisablePreview {
 }
 
 const DEFAULT_SETTINGS: SupernoteSyncSettings = {
+  cloudRegion: "international",
   targetFolder: "supernote",
   pushFolder: "Document/Obsidian",
   autoSyncMinutes: 0,
@@ -448,6 +451,10 @@ export default class SupernoteSyncPlugin extends Plugin {
           ? stored.pairDirectoryId
           : null,
       settings: {
+        cloudRegion:
+          storedSettings?.cloudRegion === "china"
+            ? "china"
+            : DEFAULT_SETTINGS.cloudRegion,
         targetFolder:
           storedSettings?.targetFolder ?? DEFAULT_SETTINGS.targetFolder,
         pushFolder: storedSettings?.pushFolder ?? DEFAULT_SETTINGS.pushFolder,
@@ -532,6 +539,7 @@ export default class SupernoteSyncPlugin extends Plugin {
     };
 
     this.cloud = new SupernoteCloudClient(this.data.token, request);
+    this.cloud.setRegion(this.data.settings.cloudRegion);
     this.vaultStore = new ObsidianVaultStore(
       this.app.vault,
       this.app.fileManager,
@@ -770,8 +778,13 @@ export default class SupernoteSyncPlugin extends Plugin {
   }
 
   async updateSettings(update: Partial<SupernoteSyncSettings>): Promise<void> {
+    const regionChanged =
+      update.cloudRegion !== undefined &&
+      update.cloudRegion !== this.data.settings.cloudRegion;
     const nextData: PluginData = {
       ...this.data,
+      // A Cloud token belongs to one deployment; switching region signs out.
+      ...(regionChanged ? { token: null } : {}),
       settings: { ...this.data.settings, ...update },
     };
     if (update.autoSyncMinutes !== undefined) {
@@ -780,6 +793,10 @@ export default class SupernoteSyncPlugin extends Plugin {
     }
     await this.persistData(nextData);
     this.data = nextData;
+    if (regionChanged) {
+      this.cloud.setRegion(this.data.settings.cloudRegion);
+      this.cloud.logout();
+    }
     if (update.watchHooks !== undefined) {
       this.refreshWatchHookCommands();
     }
@@ -2912,11 +2929,6 @@ export default class SupernoteSyncPlugin extends Plugin {
       maxConcurrentRenders: Platform.isMobile ? 1 : 2,
     });
     return this.notebookService;
-  }
-
-  private getChecksumService(): ChecksumService {
-    this.checksumService ??= new ChecksumService(() => new ChecksumWorker());
-    return this.checksumService;
   }
 
   private loadPdfExporter(): Promise<PdfExporter> {
