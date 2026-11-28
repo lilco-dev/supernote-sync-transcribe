@@ -1,4 +1,4 @@
-import { App, ItemView, WorkspaceLeaf, setIcon } from "obsidian";
+import { App, ItemView, TFile, WorkspaceLeaf, setIcon } from "obsidian";
 
 import type SupernoteSyncPlugin from "../main";
 
@@ -52,10 +52,51 @@ export class SupernoteSyncView extends ItemView {
     this.render();
   }
 
+  // Notes recent syncs downloaded, so it's obvious what's new — click one
+  // to open it in the reader, where export lives.
+  private renderRecentlyChanged(container: HTMLElement): void {
+    const recent = this.syncPlugin.recentlyChanged;
+    if (recent.length === 0) return;
+
+    const header = container.createDiv({ cls: "sncloud-sync-recent-header" });
+    header.createDiv({
+      cls: "sncloud-sync-recent-title",
+      text: "Recently changed",
+    });
+
+    const list = container.createDiv({ cls: "sncloud-sync-recent" });
+    for (const entry of recent.slice(0, 10)) {
+      const row = list.createDiv({ cls: "sncloud-sync-recent-row" });
+      row.setAttribute("title", entry.path);
+      const slash = entry.path.lastIndexOf("/");
+      const folder = slash > 0 ? entry.path.slice(0, slash) : "";
+      const name = slash >= 0 ? entry.path.slice(slash + 1) : entry.path;
+      const label = row.createSpan({ cls: "sncloud-sync-recent-label" });
+      label.createSpan({ cls: "sncloud-sync-recent-name", text: name });
+      if (folder) {
+        label.createSpan({ cls: "sncloud-sync-recent-folder", text: folder });
+      }
+      row.addEventListener("click", () => {
+        const file = this.app.vault.getAbstractFileByPath(entry.path);
+        if (file instanceof TFile) {
+          void this.app.workspace.getLeaf(false).openFile(file);
+        }
+      });
+    }
+    if (recent.length > 10) {
+      list.createDiv({
+        cls: "sncloud-sync-meta",
+        text: `…and ${recent.length - 10} more`,
+      });
+    }
+  }
+
   private render(): void {
     const { contentEl } = this;
     contentEl.empty();
     contentEl.addClass("sncloud-sync-view");
+
+    this.renderRecentlyChanged(contentEl);
 
     const running = this.syncPlugin.isSyncRunning;
     const syncLabel = this.syncPlugin.activeSyncRunLabel;

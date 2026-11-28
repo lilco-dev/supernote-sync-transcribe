@@ -398,6 +398,22 @@ export default class SupernoteSyncPlugin extends Plugin {
     return this.runs.subscribe(listener);
   }
 
+  // Vault paths of notes recent syncs downloaded (newest first, deduped,
+  // capped) — rendered by the sync sidebar's "recently changed" list so
+  // it's obvious what a sync brought in and what's ready to export.
+  recentlyChanged: { path: string; at: number }[] = [];
+
+  private recordRecentlyChanged(paths: string[]): void {
+    if (paths.length === 0) return;
+    const at = Date.now();
+    const fresh = paths.map((path) => ({ path, at }));
+    const freshPaths = new Set(paths);
+    this.recentlyChanged = [
+      ...fresh,
+      ...this.recentlyChanged.filter((entry) => !freshPaths.has(entry.path)),
+    ].slice(0, 20);
+  }
+
   private readonly syncStatusListeners = new Set<() => void>();
 
   onSyncStatusChange(listener: () => void): () => void {
@@ -1872,6 +1888,7 @@ export default class SupernoteSyncPlugin extends Plugin {
         this.vaultStore,
         manifestService.manifestPath,
       );
+      const mirroredVaultPaths: string[] = [];
       const run = async (
         manifest: SyncManifest,
       ): Promise<{
@@ -1992,6 +2009,7 @@ export default class SupernoteSyncPlugin extends Plugin {
             const result = await service.mirrorFile(input, manifest);
             if (result.status === "mirrored") {
               synced += 1;
+              mirroredVaultPaths.push(result.vaultPath);
               activity.append("stdout", `Downloaded ${input.remotePath}.\n`);
             } else if (result.status === "protected") {
               protectedFiles.push(input.remotePath);
@@ -2138,6 +2156,8 @@ export default class SupernoteSyncPlugin extends Plugin {
         pair,
         missingCloudNotes,
       } = await transaction.run(run);
+
+      this.recordRecentlyChanged(mirroredVaultPaths);
 
       if (
         synced > 0 ||
