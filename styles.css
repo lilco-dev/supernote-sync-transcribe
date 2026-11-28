@@ -1324,3 +1324,86 @@ body.supernote-mobile-reader-active .mobile-navbar {
     transition: none !important;
   }
 }
+
+/* Sync sidebar (src/ui/sync-view.ts) */
+.sncloud-sync-view {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow-y: auto;
+  padding: var(--size-4-2);
+}
+
+.sncloud-sync-status {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-1);
+  margin-bottom: var(--size-4-1);
+}
+
+.sncloud-sync-status-icon {
+  display: flex;
+  color: var(--text-success);
+}
+
+.sncloud-sync-status-icon.sncloud-sync-error {
+  color: var(--text-error);
+}
+
+.sncloud-sync-status-icon.sncloud-sync-spinning {
+  color: var(--text-muted);
+  animation: sncloud-sync-spin 1s linear infinite;
+}
+
+@keyframes sncloud-sync-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.sncloud-sync-meta {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  margin-bottom: var(--size-4-1);
+}
+
+/* margin-top: auto pins the controls (and everything after) to the bottom. */
+.sncloud-sync-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--size-4-1);
+  margin-top: auto;
+  padding-top: var(--size-4-4);
+  margin-bottom: var(--size-4-2);
+}
+
+.sncloud-sync-gear {
+  flex-shrink: 0;
+}
+
+.sncloud-sync-connection {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-1);
+  margin-top: var(--size-4-1);
+  font-size: var(--font-ui-smaller);
+}
+
+.sncloud-sync-connection-icon {
+  display: flex;
+  color: var(--text-muted);
+}
+
+.sncloud-sync-connection-icon.sncloud-sync-connected {
+  color: var(--text-success);
+}
+
+.sncloud-sync-connection-icon.sncloud-sync-unreachable {
+  color: var(--text-error);
+}
+
+.sncloud-sync-open-setup {
+  cursor: pointer;
+  text-decoration: underline;
+}

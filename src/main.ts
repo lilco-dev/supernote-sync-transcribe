@@ -78,9 +78,9 @@ import {
   vaultSafeName,
 } from "./shared/path";
 import { SupernoteSyncSettingTab } from "./settings";
+import { SupernoteSyncView, SYNC_VIEW_TYPE } from "./ui/sync-view";
 import { AutomationAgentService } from "./sync/automation-agent";
 import { ChecksumService } from "./sync/checksum-service";
-import ChecksumWorker from "./sync/checksum.worker.ts?worker&inline";
 import {
   loadManifest,
   saveManifest,
@@ -381,6 +381,38 @@ export default class SupernoteSyncPlugin extends Plugin {
     return this.syncInProgress;
   }
 
+  // The label of the currently-running sync run (e.g. "Updating Mirror"),
+  // for the sync sidebar's live status line; null when idle.
+  get activeSyncRunLabel(): string | null {
+    const active = this.runs
+      .records()
+      .filter((run) => run.status === "running" && run.kind === "sync");
+    return active[0]?.label ?? null;
+  }
+
+  // The sync sidebar re-renders on run-registry signals (start/label/finish);
+  // sync records its outcome before finishing its run, so signal order is
+  // always safe to render from.
+  onRunsChanged(listener: () => void): () => void {
+    return this.runs.subscribe(listener);
+  }
+
+  // Reveals the sync sidebar, opening a right-sidebar leaf for it first if
+  // none exists yet.
+  async activateSyncView(): Promise<void> {
+    const existing = this.app.workspace.getLeavesOfType(SYNC_VIEW_TYPE)[0];
+    if (existing) {
+      await this.app.workspace.revealLeaf(existing);
+      return;
+    }
+    const leaf = this.app.workspace.getRightLeaf(false);
+    if (!leaf) {
+      return;
+    }
+    await leaf.setViewState({ type: SYNC_VIEW_TYPE, active: true });
+    await this.app.workspace.revealLeaf(leaf);
+  }
+
   get isMirrorMoveRunning(): boolean {
     return this.mirrorMoveInProgress;
   }
@@ -575,6 +607,20 @@ export default class SupernoteSyncPlugin extends Plugin {
             this.getExportDefaults(rawNotePath),
         }),
     );
+    this.registerView(
+      SYNC_VIEW_TYPE,
+      (leaf) => new SupernoteSyncView(leaf, this),
+    );
+    this.addRibbonIcon("cloud", "Supernote sync", () => {
+      void this.activateSyncView();
+    });
+    this.addCommand({
+      id: "open-sync-sidebar",
+      name: "Open sync sidebar",
+      callback: () => {
+        void this.activateSyncView();
+      },
+    });
     try {
       this.registerExtensions(["note"], NOTE_VIEW_TYPE);
     } catch {
@@ -2912,11 +2958,6 @@ export default class SupernoteSyncPlugin extends Plugin {
       maxConcurrentRenders: Platform.isMobile ? 1 : 2,
     });
     return this.notebookService;
-  }
-
-  private getChecksumService(): ChecksumService {
-    this.checksumService ??= new ChecksumService(() => new ChecksumWorker());
-    return this.checksumService;
   }
 
   private loadPdfExporter(): Promise<PdfExporter> {
