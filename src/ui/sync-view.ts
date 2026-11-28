@@ -84,6 +84,12 @@ export class SupernoteSyncView extends ItemView {
       cls: "sncloud-sync-meta",
       text: this.syncPlugin.mirroredFoldersDescription,
     });
+    if (this.syncPlugin.sendToSupernoteEnabled) {
+      contentEl.createDiv({
+        cls: "sncloud-sync-meta",
+        text: `Paired: "${this.syncPlugin.settings.pushFolder}" ↔ Cloud (two-way)`,
+      });
+    }
 
     // Controls (pinned to the bottom via margin-top: auto in CSS).
     const controls = contentEl.createDiv({ cls: "sncloud-sync-controls" });
