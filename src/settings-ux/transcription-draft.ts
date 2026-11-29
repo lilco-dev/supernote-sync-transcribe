@@ -92,7 +92,7 @@ export const validateTranscriptionDraft = (
 ): TranscriptionDraftErrors => {
   const errors: TranscriptionDraftErrors = {};
   if (!isDesktop && draft.engine !== "api") {
-    errors.engine = "The OpenAI-compatible API is the only mobile engine.";
+    errors.engine = "Only cloud models are available on mobile.";
   }
   if (draft.engine === "api") {
     if (!draft.apiBaseUrl.trim()) {

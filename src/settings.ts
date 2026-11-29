@@ -267,7 +267,7 @@ export class SupernoteSyncSettingTab extends PluginSettingTab {
             : "";
     const label =
       engine === "api"
-        ? "OpenAI-compatible API"
+        ? "Cloud models"
         : engine === "claude"
           ? "Claude Code"
           : engine === "codex"

@@ -95,7 +95,7 @@ const transcriptionPrerequisite = (
       ? {
           id: "transcription",
           state: "satisfied",
-          detail: "OpenAI-compatible API key is configured.",
+          detail: "Cloud model API key is configured.",
         }
       : {
           id: "transcription",

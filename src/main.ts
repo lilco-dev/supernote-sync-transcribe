@@ -2926,7 +2926,7 @@ export default class SupernoteSyncPlugin extends Plugin {
       [
         {
           engine: "api",
-          label: "OpenAI-compatible API",
+          label: "Cloud models",
           model: this.data.settings.transcriptionApiModel,
         },
         {

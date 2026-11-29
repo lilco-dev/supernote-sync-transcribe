@@ -23,7 +23,7 @@ import type {
 
 const engineLabel = (engine: TranscriptionEngine): string =>
   engine === "api"
-    ? "OpenAI-compatible API"
+    ? "Cloud models"
     : engine === "claude"
       ? "Claude Code"
       : engine === "codex"
@@ -127,7 +127,7 @@ export const transcriptionEditorView = (
           errors.engine ?? `Active after Save: ${engineLabel(draft.engine)}.`,
         )
         .addDropdown((dropdown) => {
-          dropdown.addOption("api", "OpenAI-compatible API");
+          dropdown.addOption("api", "Cloud models");
           if (Platform.isDesktopApp) {
             dropdown
               .addOption("claude", "Claude Code")
@@ -144,20 +144,23 @@ export const transcriptionEditorView = (
       if (draft.engine === "api") {
         new Setting(container)
           .setName("API base URL")
-          .setDesc(errors.apiBaseUrl ?? "OpenAI-compatible endpoint.")
+          .setDesc(
+            errors.apiBaseUrl ??
+              "Where your cloud models are served — a gateway like OpenRouter or Bifrost, or a provider directly.",
+          )
           .addText((text) =>
             text
               .setValue(draft.apiBaseUrl)
               .onChange((value) => update(host, { apiBaseUrl: value })),
           );
         new Setting(container)
-          .setName("API format")
+          .setName("Provider")
           .setDesc(
-            "Chat completions (OpenAI) sends pages to /chat/completions. Mistral OCR sends each page image to /ocr and uses the returned markdown — no prompt applies.",
+            "OpenAI sends each page to a chat model with the transcription prompt. Mistral OCR uses Mistral's dedicated OCR endpoint — no prompt applies.",
           )
           .addDropdown((dropdown) =>
             dropdown
-              .addOption("chat", "Chat completions (OpenAI)")
+              .addOption("chat", "OpenAI")
               .addOption("ocr", "Mistral OCR")
               .setValue(draft.apiFormat)
               .onChange((value) =>
