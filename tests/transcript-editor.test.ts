@@ -43,7 +43,8 @@ describe("transcript marker hiding registration", () => {
     expect(editor).toContain("supernote:transcript");
   });
 
-  it("styles the hidden marker line without touching transcript text", () => {
-    expect(styles).toContain(".cm-line.supernote-transcript-marker-hidden");
+  it("styles the marker line as a thin separator", () => {
+    expect(styles).toContain(".cm-line.supernote-transcript-marker-separator");
+    expect(styles).toContain("var(--background-modifier-border)");
   });
 });

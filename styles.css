@@ -1517,14 +1517,16 @@ body.supernote-mobile-reader-active .mobile-navbar {
   text-transform: uppercase;
 }
 
-/* Live Preview: collapse the supernote:transcript marker comment lines
+/* Live Preview: render the supernote:transcript marker comment lines as
+   thin separators marking the transcript region's boundaries
    (src/viewer/transcript-editor.ts). The markers stay in the source; only
-   the marker lines themselves are hidden, so the transcript text between
-   them keeps its normal height and editing behavior. */
-.cm-line.supernote-transcript-marker-hidden {
-  height: 0;
-  min-height: 0;
-  overflow: hidden;
+   their rendering changes — the marker text is suppressed (font-size: 0)
+   and a 1px rule with light breathing room takes its place. */
+.cm-line.supernote-transcript-marker-separator {
+  border-top: 1px solid var(--background-modifier-border);
+  font-size: 0;
+  line-height: 0;
+  margin: var(--size-2-2) 0;
   padding-bottom: 0;
   padding-top: 0;
 }

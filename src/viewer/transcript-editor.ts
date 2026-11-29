@@ -12,8 +12,8 @@ import {
   TRANSCRIPT_MARKER_OPEN,
 } from "../sync/markdown";
 
-export const TRANSCRIPT_MARKER_HIDDEN_CLASS =
-  "supernote-transcript-marker-hidden";
+export const TRANSCRIPT_MARKER_SEPARATOR_CLASS =
+  "supernote-transcript-marker-separator";
 
 const MARKER_PROBE = "supernote:transcript";
 
@@ -24,11 +24,12 @@ export const isTranscriptMarkerLine = (text: string): boolean => {
   );
 };
 
-// Live Preview only: collapse the marker comment lines so the transcript
-// reads as plain prose while editing. The source keeps the markers (the
-// merge depends on them); Source mode and unrelated notes are untouched.
-// A marker line under the cursor/selection stays visible so the cursor can
-// never be stranded on a collapsed line.
+// Live Preview only: render each marker comment line as a thin separator
+// marking the transcript region's boundary, so the transcript reads as
+// plain prose while editing. The source keeps the markers (the merge
+// depends on them); Source mode and unrelated notes are untouched. A
+// marker line under the cursor/selection shows its raw text so it stays
+// editable and the cursor never sits on a collapsed line.
 const computeDecorations = (
   view: EditorView,
   hasMarkers: boolean,
@@ -36,7 +37,9 @@ const computeDecorations = (
   if (!hasMarkers || !view.state.field(editorLivePreviewField, false)) {
     return Decoration.none;
   }
-  const hidden = Decoration.line({ class: TRANSCRIPT_MARKER_HIDDEN_CLASS });
+  const separator = Decoration.line({
+    class: TRANSCRIPT_MARKER_SEPARATOR_CLASS,
+  });
   const decorations = [];
   for (const { from, to } of view.visibleRanges) {
     let pos = from;
@@ -48,7 +51,7 @@ const computeDecorations = (
           (range) => range.from <= line.to && range.to >= line.from,
         )
       ) {
-        decorations.push(hidden.range(line.from));
+        decorations.push(separator.range(line.from));
       }
       pos = line.to + 1;
     }
