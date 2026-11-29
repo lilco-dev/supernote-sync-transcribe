@@ -5,6 +5,13 @@
 .supernote-sync-error {
   color: var(--text-error);
 }
+.supernote-sync-compact-row.setting-item {
+  padding-block: var(--size-2-3);
+}
+.supernote-sync-compact-row .setting-item-name {
+  font-size: var(--font-ui-small);
+  color: var(--text-muted);
+}
 
 .supernote-sync-file-row {
   align-items: center;

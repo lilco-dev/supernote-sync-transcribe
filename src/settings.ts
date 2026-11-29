@@ -152,14 +152,15 @@ export class SupernoteSyncSettingTab extends PluginSettingTab {
         }),
     );
     for (const folder of folders) {
-      group.addSetting((setting) =>
+      group.addSetting((setting) => {
+        setting.settingEl.addClass("supernote-sync-compact-row");
         setting.setName(folder.remotePath).addButton((button) =>
           button
             .setIcon("trash-2")
             .setTooltip("Stop mirroring this folder")
             .onClick(() => void this.removeMirroredFolder(folder)),
-        ),
-      );
+        );
+      });
     }
 
     renderPairedFolderRow(this.syncPlugin, host, this.groupRows(group));
@@ -298,30 +299,27 @@ export class SupernoteSyncSettingTab extends PluginSettingTab {
       "Automations",
       "Deliver changed notebook pages to a command or agent.",
     );
-    group.addSetting((setting) =>
-      setting
-        .setName("Run Automations on this device")
-        .setDesc("Not synced — applies after automatic and manual sync here.")
-        .addToggle((toggle) =>
-          toggle
-            .setValue(this.syncPlugin.runAutomationsOnThisDevice)
-            .onChange((value) =>
-              this.syncPlugin.updateInstanceExecutionSettings({
-                runAutomationsOnThisDevice: value,
-              }),
-            ),
-        ),
-    );
     const mirroredNotes = this.syncPlugin.getMirroredNotePaths();
     const automations = sortAutomationList(
       this.syncPlugin.settings.watchHooks,
       (automation) =>
         this.syncPlugin.getAutomationBlockingReason(automation, mirroredNotes),
     );
+    group.addSetting((setting) =>
+      setting
+        .setName(
+          automations.length > 0 ? "Automations configured" : "Automations",
+        )
+        .addButton((button) =>
+          button
+            .setButtonText("Add Automation")
+            .onClick(() => this.open(automationEditorView(this.syncPlugin))),
+        ),
+    );
     if (automations.length === 0) {
       group.addSetting((setting) =>
         setting
-          .setName("No Automations")
+          .setName("No automations configured")
           .setDesc("Create an Automation to deliver changed notebook pages."),
       );
     }
@@ -360,11 +358,18 @@ export class SupernoteSyncSettingTab extends PluginSettingTab {
       );
     }
     group.addSetting((setting) =>
-      setting.addButton((button) =>
-        button
-          .setButtonText("Add Automation")
-          .onClick(() => this.open(automationEditorView(this.syncPlugin))),
-      ),
+      setting
+        .setName("Run Automations on this device")
+        .setDesc("Not synced — applies after automatic and manual sync here.")
+        .addToggle((toggle) =>
+          toggle
+            .setValue(this.syncPlugin.runAutomationsOnThisDevice)
+            .onChange((value) =>
+              this.syncPlugin.updateInstanceExecutionSettings({
+                runAutomationsOnThisDevice: value,
+              }),
+            ),
+        ),
     );
   }
 
