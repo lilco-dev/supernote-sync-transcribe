@@ -2553,7 +2553,21 @@ export default class SupernoteSyncPlugin extends Plugin {
         if (!entry?.pageCount) {
           continue;
         }
+        const destination = exportDirForNote(
+          this.data.settings.targetFolder,
+          this.data.settings.exportFolder,
+          vaultPath,
+        );
+        const filename = entry.fileName.replace(/\.note$/i, "");
+        const exportPath = joinVaultPath(destination, `${filename}.md`);
         try {
+          // Create once, never overwrite: an existing transcript is the user's
+          // own note (likely edited), so leave it untouched and just record it
+          // as done. New device pages are pulled in by a manual export instead.
+          if (await this.vaultStore.exists(exportPath)) {
+            await this.markAutoTranscribed(entry.remoteId, manifestPath);
+            continue;
+          }
           const result = await this.exportLocalPages(vaultPath, {
             selectedPages: Array.from(
               { length: entry.pageCount },
@@ -2561,13 +2575,9 @@ export default class SupernoteSyncPlugin extends Plugin {
             ),
             useOcr: true,
             format: "formatted-markdown-pages",
-            filename: entry.fileName.replace(/\.note$/i, ""),
-            destination: exportDirForNote(
-              this.data.settings.targetFolder,
-              this.data.settings.exportFolder,
-              vaultPath,
-            ),
-            overwrite: true,
+            filename,
+            destination,
+            overwrite: false,
           });
           if (!result || result.transcriptionFailures.length > 0) {
             new Notice(
@@ -2578,16 +2588,7 @@ export default class SupernoteSyncPlugin extends Plugin {
             );
             continue;
           }
-          const transaction = await SyncManifestTransaction.open(
-            this.vaultStore,
-            manifestPath,
-          );
-          await transaction.run(async (latest) => {
-            const current = latest.files[entry.remoteId];
-            if (current) {
-              current.autoTranscribedMd5 = current.md5;
-            }
-          });
+          await this.markAutoTranscribed(entry.remoteId, manifestPath);
         } catch (error) {
           new Notice(
             `Automatic transcription failed for ${entry.fileName}: ${errorMessage(error)}`,
@@ -2598,6 +2599,22 @@ export default class SupernoteSyncPlugin extends Plugin {
     } finally {
       this.autoTranscribeInProgress = false;
     }
+  }
+
+  private async markAutoTranscribed(
+    remoteId: string,
+    manifestPath: string,
+  ): Promise<void> {
+    const transaction = await SyncManifestTransaction.open(
+      this.vaultStore,
+      manifestPath,
+    );
+    await transaction.run(async (latest) => {
+      const current = latest.files[remoteId];
+      if (current) {
+        current.autoTranscribedMd5 = current.md5;
+      }
+    });
   }
 
   private createExportService(ocr?: OcrPort): ExportService {
