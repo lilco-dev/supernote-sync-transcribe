@@ -217,6 +217,30 @@ describe("mergeTranscript", () => {
     expect(merged).toContain('supernote-fingerprints: ["fp1"]');
   });
 
+  it("regenerates every transcript block with regenerateAll, preserving prose", () => {
+    const existing = exportFile({
+      pageOneExtra: "Her summary stays.",
+      betweenPages: "A note between the pages.",
+    });
+
+    const merged = mergeTranscript(
+      existing,
+      [page(1, "fp1", "Fresh one"), page(2, "fp2", "Fresh two")],
+      { regenerateAll: true },
+    );
+
+    expect(merged).toContain(
+      "<!-- supernote:transcript -->\nFresh one\n<!-- /supernote:transcript -->",
+    );
+    expect(merged).toContain(
+      "<!-- supernote:transcript -->\nFresh two\n<!-- /supernote:transcript -->",
+    );
+    expect(merged).not.toContain("Page one text");
+    expect(merged).not.toContain("Page two text");
+    expect(merged).toContain("Her summary stays.");
+    expect(merged).toContain("A note between the pages.");
+  });
+
   it("returns malformed input unchanged", () => {
     const malformed = "# No frontmatter at all\n\n### Page 1\n";
     expect(mergeTranscript(malformed, [page(1, "fp1", "Text")])).toBe(

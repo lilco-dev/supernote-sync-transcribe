@@ -728,6 +728,104 @@ describe("ExportService", () => {
     expect(markdown).not.toContain(".png");
   });
 
+  it("merges a re-export into an existing transcript, preserving prose outside the markers", async () => {
+    const vault = createVault();
+    vault.text.set(
+      "Journal/embeds.md",
+      [
+        "---",
+        `supernote-note: "${rawNotePath}"`,
+        "supernote-pages: [3, 4]",
+        'supernote-fingerprints: ["page-3", "page-4"]',
+        "cssclasses: [supernote-generated-preview]",
+        "---",
+        "",
+        "# embeds",
+        "",
+        "### Page 3",
+        "",
+        `![[${rawNotePath}#page=3]]`,
+        "",
+        "<!-- supernote:transcript -->",
+        "Old three text",
+        "<!-- /supernote:transcript -->",
+        "",
+        "Her own thoughts on page three.",
+        "",
+        "### Page 4",
+        "",
+        `![[${rawNotePath}#page=4]]`,
+        "",
+        "<!-- supernote:transcript -->",
+        "Old four text",
+        "<!-- /supernote:transcript -->",
+        "",
+        "---",
+        "",
+        `Exported from [[${rawNotePath}|Supernote]] on 2026-07-24 12:00 UTC.`,
+        "",
+      ].join("\n"),
+    );
+    const service = createService(vault, {
+      ocr: preparedOcr(async () => ({
+        pageText: new Map([
+          [3, "Fresh three text"],
+          [4, "Fresh four text"],
+        ]),
+        documentText: null,
+        failedPages: [],
+        errors: [],
+      })),
+    });
+
+    await service.exportPages({
+      rawNotePath,
+      selectedPages: [3, 4],
+      useOcr: true,
+      format: "formatted-markdown-pages",
+      filename: "embeds",
+      destination: "Journal",
+      overwrite: false,
+    });
+
+    const markdown = vault.text.get("Journal/embeds.md")!;
+    // Fingerprints match the stored ones, so a refresh here proves the
+    // manual re-export regenerates every block, not just changed pages.
+    expect(markdown).toContain(
+      "<!-- supernote:transcript -->\nFresh three text\n<!-- /supernote:transcript -->",
+    );
+    expect(markdown).toContain(
+      "<!-- supernote:transcript -->\nFresh four text\n<!-- /supernote:transcript -->",
+    );
+    expect(markdown).not.toContain("Old three text");
+    expect(markdown).not.toContain("Old four text");
+    expect(markdown).toContain("Her own thoughts on page three.");
+    expect(markdown).toContain(`![[${rawNotePath}#page=3]]`);
+    expect(markdown).toContain('supernote-fingerprints: ["page-3", "page-4"]');
+  });
+
+  it("still refuses to overwrite a non-transcript file at the export path", async () => {
+    const vault = createVault();
+    vault.text.set(
+      "Journal/embeds.md",
+      "# Her own note\n\nNo transcript here.\n",
+    );
+    const service = createService(vault);
+
+    await expect(
+      service.exportPages({
+        rawNotePath,
+        selectedPages: [3],
+        useOcr: false,
+        format: "formatted-markdown-pages",
+        filename: "embeds",
+        destination: "Journal",
+        overwrite: false,
+      }),
+    ).rejects.toBeInstanceOf(ExportCollisionError);
+    expect(vault.text.get("Journal/embeds.md")).toContain("Her own note");
+  });
+
   it("isolates custom document instructions in requests and output provenance", async () => {
     const vault = createVault();
     const transcribe = vi.fn(async (request: OcrRequest) => ({

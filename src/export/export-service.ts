@@ -12,6 +12,7 @@ import type {
 } from "../ocr/types";
 import { emptyOcrResult } from "../ocr/types";
 import { buildExportMarkdown, type ExportedPage } from "../sync/markdown";
+import { mergeTranscript, storedPageFingerprints } from "./transcript-merge";
 import {
   loadManifest,
   saveManifest,
@@ -232,8 +233,20 @@ export class ExportService {
       destination,
       selectedPages,
     );
+    // Re-exporting over an existing transcript merges instead of
+    // overwriting: fresh transcripts replace only the marker-delimited
+    // blocks and the user's prose around them survives. Such a write is
+    // not a collision.
+    const existingTranscript =
+      input.format === "formatted-markdown-pages" && plan.markdownPath
+        ? await this.readMergeableTranscript(plan.markdownPath)
+        : null;
     if (!input.overwrite) {
-      const collisions = await this.findCollisions(plan.paths);
+      const collisions = await this.findCollisions(
+        plan.paths.filter(
+          (path) => existingTranscript === null || path !== plan.markdownPath,
+        ),
+      );
       if (collisions.length > 0) {
         throw new ExportCollisionError(collisions);
       }
@@ -367,29 +380,40 @@ export class ExportService {
 
     const textWrites: Array<{ path: string; content: string }> = [];
     if (writesMarkdown(input.format)) {
-      textWrites.push({
-        path: plan.markdownPath!,
-        content: buildExportMarkdown({
-          title: filename,
-          sourceNotePath: rawNotePath,
-          remotePath: entry.remotePath,
-          exportedAt: formatExportTime(this.now()),
-          ...(writesPdf(input.format) ? { pdfVaultPath: plan.pdfPath! } : {}),
-          ...(input.format === "formatted-markdown-pages"
-            ? { sourcePageEmbeds: true }
-            : {}),
-          ...(documentMode
-            ? {
-                formattedTranscription:
-                  formattedTranscription ?? "*Transcription failed.*",
-                ...(customPrompt
-                  ? { usesCustomDocumentInstructions: true }
-                  : {}),
-              }
-            : {}),
-          pages,
-        }),
-      });
+      const content =
+        existingTranscript !== null
+          ? mergeTranscript(
+              existingTranscript,
+              pages.map((page) => ({
+                pageNumber: page.pageNumber,
+                fingerprint: page.fingerprint,
+                transcript: page.recognitionText ?? "",
+              })),
+              { regenerateAll: true },
+            )
+          : buildExportMarkdown({
+              title: filename,
+              sourceNotePath: rawNotePath,
+              remotePath: entry.remotePath,
+              exportedAt: formatExportTime(this.now()),
+              ...(writesPdf(input.format)
+                ? { pdfVaultPath: plan.pdfPath! }
+                : {}),
+              ...(input.format === "formatted-markdown-pages"
+                ? { sourcePageEmbeds: true }
+                : {}),
+              ...(documentMode
+                ? {
+                    formattedTranscription:
+                      formattedTranscription ?? "*Transcription failed.*",
+                    ...(customPrompt
+                      ? { usesCustomDocumentInstructions: true }
+                      : {}),
+                  }
+                : {}),
+              pages,
+            });
+      textWrites.push({ path: plan.markdownPath!, content });
     }
 
     for (const write of binaryWrites) {
@@ -483,6 +507,18 @@ export class ExportService {
       failedPages: ocrResult.failedPages,
       errors: ocrResult.errors,
     };
+  }
+
+  // An existing export is mergeable when its frontmatter carries the
+  // transcript fingerprints written by the formatted-markdown-pages format.
+  private async readMergeableTranscript(path: string): Promise<string | null> {
+    if (!(await this.vault.exists(path))) {
+      return null;
+    }
+    const existing = await this.vault.readText(path);
+    return existing !== null && storedPageFingerprints(existing).size > 0
+      ? existing
+      : null;
   }
 
   private async transcribeWithRetries(

@@ -180,6 +180,7 @@ const footerStart = (body: readonly string[]): number => {
 const merge = (
   existingMarkdown: string,
   currentPages: readonly MergePage[],
+  regenerateAll: boolean,
 ): string => {
   const lines = existingMarkdown.split("\n");
   const frontmatter = parseFrontmatter(lines);
@@ -222,7 +223,7 @@ const merge = (
       appended.push(...newSection(page, frontmatter.notePath));
       continue;
     }
-    if (stored.get(page.pageNumber) === page.fingerprint) {
+    if (!regenerateAll && stored.get(page.pageNumber) === page.fingerprint) {
       continue;
     }
     sections.set(page.pageNumber, regenerateSection(section, page));
@@ -285,14 +286,21 @@ const merge = (
 /** Merge a re-synced notebook into an existing export: pages whose
  * fingerprint is unchanged keep their section verbatim (including the
  * user's edits); changed or new pages get only their marker-delimited
- * transcript regenerated. Never throws — malformed input comes back
+ * transcript regenerated. With `regenerateAll` (manual re-export), every
+ * page's transcript block is regenerated while prose outside the markers
+ * is still preserved. Never throws — malformed input comes back
  * unchanged. */
 export const mergeTranscript = (
   existingMarkdown: string,
   currentPages: readonly MergePage[],
+  options?: { regenerateAll?: boolean },
 ): string => {
   try {
-    return merge(existingMarkdown.replace(/\r\n/g, "\n"), currentPages);
+    return merge(
+      existingMarkdown.replace(/\r\n/g, "\n"),
+      currentPages,
+      options?.regenerateAll === true,
+    );
   } catch {
     return existingMarkdown;
   }
