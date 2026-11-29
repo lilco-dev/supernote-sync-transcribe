@@ -1,8 +1,8 @@
 import { App, ItemView, WorkspaceLeaf, setIcon } from "obsidian";
 
 import type SupernoteSyncPlugin from "../main";
-import { elapsedLabel } from "../run/run-format";
-import type { RunRecord, RunStatus } from "../run/run-registry";
+import { durationLabel, groupRunsByNote } from "../run/run-format";
+import type { RunStatus } from "../run/run-registry";
 
 export const SYNC_VIEW_TYPE = "supernote-cloud-sync-view";
 
@@ -20,11 +20,6 @@ const OUTCOME_LABELS = {
   succeeded: "Succeeded",
   failed: "Failed",
 } as const;
-
-const KIND_ICONS: Record<RunRecord["kind"], string> = {
-  sync: "cloud",
-  transcription: "file-text",
-};
 
 const STATUS_ICONS: Record<RunStatus, string> = {
   running: "refresh-cw",
@@ -79,15 +74,16 @@ export class SupernoteSyncView extends ItemView {
     this.render();
   }
 
-  // One row per run: kind icon, label, status affordance, elapsed time.
-  // Runs tied to a single note (transcription) open its transcript (or the
-  // note itself) on click; batch runs (sync) are not clickable.
+  // One row per note: kind icon, note name, aggregated status, and the
+  // summed processing time across all of that note's runs. Note rows open
+  // the transcript (or the note itself) on click; the aggregated "Sync"
+  // row (path-less batch runs) is not clickable.
   private renderActivity(container: HTMLElement): void {
-    const runs = this.syncPlugin.recentRuns();
+    const groups = groupRunsByNote(this.syncPlugin.recentRuns());
     const section = container.createDiv({ cls: "sncloud-activity" });
     section.createDiv({ cls: "sncloud-activity-title", text: "Activity" });
 
-    if (runs.length === 0) {
+    if (groups.length === 0) {
       section.createDiv({
         cls: "sncloud-activity-empty",
         text: "No recent activity",
@@ -96,33 +92,33 @@ export class SupernoteSyncView extends ItemView {
     }
 
     const list = section.createDiv({ cls: "sncloud-activity-list" });
-    for (const run of runs) {
+    for (const group of groups) {
       const row = list.createDiv({ cls: "sncloud-activity-row" });
 
       const kindIcon = row.createSpan({ cls: "sncloud-activity-kind" });
-      setIcon(kindIcon, KIND_ICONS[run.kind]);
+      setIcon(kindIcon, group.path ? "file-text" : "cloud");
 
       const label = row.createSpan({
         cls: "sncloud-activity-label",
-        text: run.label,
+        text: group.label,
       });
-      label.setAttribute("title", run.path ?? run.label);
+      label.setAttribute("title", group.path ?? group.label);
 
       const statusIcon = row.createSpan({
-        cls: `sncloud-activity-status sncloud-activity-status-${run.status}`,
+        cls: `sncloud-activity-status sncloud-activity-status-${group.status}`,
       });
-      setIcon(statusIcon, STATUS_ICONS[run.status]);
-      if (run.status === "running") {
+      setIcon(statusIcon, STATUS_ICONS[group.status]);
+      if (group.status === "running") {
         statusIcon.addClass("sncloud-sync-spinning");
       }
 
       row.createSpan({
         cls: "sncloud-activity-time",
-        text: elapsedLabel(run),
+        text: durationLabel(group.totalMs),
       });
 
-      if (run.path) {
-        const path = run.path;
+      if (group.path) {
+        const path = group.path;
         row.addClass("sncloud-activity-open");
         row.addEventListener("click", () =>
           this.syncPlugin.openTranscriptOrNote(path),

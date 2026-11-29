@@ -10,18 +10,18 @@ describe("Sync sidebar", () => {
     const view = await source("../src/ui/sync-view.ts");
 
     expect(view).toContain("renderActivity(");
-    expect(view).toContain("this.syncPlugin.recentRuns()");
+    expect(view).toContain("groupRunsByNote(this.syncPlugin.recentRuns())");
     expect(view).toContain('text: "No recent activity"');
-    expect(view).toContain("elapsedLabel(run)");
+    expect(view).toContain("durationLabel(group.totalMs)");
     expect(view).not.toContain("recentlyChanged");
     expect(view).not.toContain("exportNotesToVault");
   });
 
-  it("opens the run's transcript or note only when the run has a path", async () => {
+  it("opens the note's transcript or note only when the group has a path", async () => {
     const view = await source("../src/ui/sync-view.ts");
     const main = await source("../src/main.ts");
 
-    expect(view).toContain("if (run.path)");
+    expect(view).toContain("if (group.path)");
     expect(view).toContain("this.syncPlugin.openTranscriptOrNote(path)");
 
     const helper = main.slice(main.indexOf("openTranscriptOrNote("));
