@@ -6,12 +6,10 @@ const source = async (path: string): Promise<string> =>
   readFile(new URL(path, import.meta.url), "utf8");
 
 describe("Settings dashboard", () => {
-  it("lays the settings tab out as five inline sections", async () => {
+  it("lays the settings tab out as five grouped sections", async () => {
     const settings = await source("../src/settings.ts");
     const headings = [
-      ...settings.matchAll(
-        /new Setting\(container\)\s*\.setName\("([^"]+)"\)\s*\.setHeading\(\)/g,
-      ),
+      ...settings.matchAll(/this\.section\(\s*container,\s*"([^"]+)"/g),
     ].map((match) => match[1]);
 
     expect(headings).toEqual([
@@ -21,6 +19,9 @@ describe("Settings dashboard", () => {
       "Automations",
       "Status",
     ]);
+    expect(settings).toContain("new SettingGroup(container)");
+    expect(settings).toContain("group.addSetting(");
+    expect(settings).not.toContain("supernote-sync-setting-group");
     const automations = settings.slice(
       settings.indexOf("private renderAutomations("),
       settings.indexOf("private renderStatus("),
@@ -28,15 +29,16 @@ describe("Settings dashboard", () => {
     expect(automations).not.toContain(".addText(");
     expect(automations).not.toContain(".addTextArea(");
     expect(automations).not.toContain(".addDropdown(");
+    expect(automations).toContain('.setName("Run Automations on this device")');
+    expect(automations).toContain('.setButtonText("Add Automation")');
   });
 
   it("renders account, mirror, and paired folder inline in the settings tab", async () => {
     const settings = await source("../src/settings.ts");
 
     expect(settings).toContain("renderAccountSection(");
-    expect(settings).toContain(
-      'renderMirrorRow(this.syncPlugin, host, container, "Sync location")',
-    );
+    expect(settings).toContain("renderMirrorRow(");
+    expect(settings).toContain('"Sync location"');
     expect(settings).toContain("renderPairedFolderRow(");
     expect(settings).toContain('.setButtonText("Select folders")');
     expect(settings).toContain("previewStopMirroringFolder(");
@@ -44,15 +46,26 @@ describe("Settings dashboard", () => {
     expect(settings).toContain("stopMirroringFolder(");
   });
 
+  it("gates the sync interval field behind the automatic sync toggle", async () => {
+    const settings = await source("../src/settings.ts");
+
+    expect(settings).toContain('.setName("Sync automatically")');
+    expect(settings).toContain('.setName("Minutes between syncs")');
+    expect(settings).toContain(
+      "autoSyncMinutes: value ? this.lastAutoSyncMinutes : 0",
+    );
+    expect(settings).not.toContain('.setName("Automatic sync")');
+  });
+
   it("keeps the Setup flow to four repair rows plus diagnostics", async () => {
     const setup = await source("../src/ui/setup-flow.ts");
     const flow = setup.slice(setup.indexOf("export const setupFlowView"));
 
     for (const section of [
-      "renderAccountSection(plugin, host, container)",
-      "renderMirrorRow(plugin, host, container)",
-      "renderMirroredFoldersRow(plugin, host, container)",
-      "renderPairedFolderRow(plugin, host, container)",
+      "renderAccountSection(plugin, host, addRow)",
+      "renderMirrorRow(plugin, host, addRow)",
+      "renderMirroredFoldersRow(plugin, host, addRow)",
+      "renderPairedFolderRow(plugin, host, addRow)",
     ]) {
       expect(flow).toContain(section);
     }

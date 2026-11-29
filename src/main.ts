@@ -355,6 +355,9 @@ export default class SupernoteSyncPlugin extends Plugin {
   private workspaceLayoutReady = false;
   private performanceDiagnostics!: PerformanceDiagnostics;
 
+  // obsidian@1.13 added a plain `Plugin.settings` property; this derived
+  // read-only accessor predates it and stays the source of truth.
+  // @ts-expect-error -- TS2611 property/accessor mismatch with Plugin.settings
   get settings(): Readonly<SupernoteSyncSettings> {
     return this.data.settings;
   }

@@ -1,4 +1,10 @@
-import { App, Notice, Platform, PluginSettingTab, Setting } from "obsidian";
+import {
+  App,
+  Notice,
+  Platform,
+  PluginSettingTab,
+  SettingGroup,
+} from "obsidian";
 
 import type SupernoteSyncPlugin from "./main";
 import { DEFAULT_SETTINGS } from "./main";
@@ -17,6 +23,7 @@ import {
   renderMirrorRow,
   renderPairedFolderRow,
   type SectionHost,
+  type SettingRowSink,
 } from "./ui/setup-flow";
 import { transcriptionEditorView } from "./ui/transcription-editor";
 
@@ -36,7 +43,12 @@ const syncOutcomeLabel = (
       ? "Failed"
       : "Never run";
 
+const DEFAULT_AUTO_SYNC_MINUTES = 15;
+
 export class SupernoteSyncSettingTab extends PluginSettingTab {
+  // Restored when automatic sync is toggled back on after being off.
+  private lastAutoSyncMinutes = DEFAULT_AUTO_SYNC_MINUTES;
+
   constructor(
     app: App,
     private readonly syncPlugin: SupernoteSyncPlugin,
@@ -64,102 +76,144 @@ export class SupernoteSyncSettingTab extends PluginSettingTab {
     };
   }
 
+  private section(
+    container: HTMLElement,
+    name: string,
+    desc?: string,
+  ): SettingGroup {
+    const group = new SettingGroup(container);
+    if (desc) {
+      group.setHeading(
+        createFragment((fragment) => {
+          fragment.createSpan({ text: name });
+          fragment.createDiv({
+            cls: "setting-item-description",
+            text: desc,
+          });
+        }),
+      );
+    } else {
+      group.setHeading(name);
+    }
+    return group;
+  }
+
+  private groupRows(group: SettingGroup): SettingRowSink {
+    return (render) => group.addSetting(render);
+  }
+
   private renderAccount(container: HTMLElement): void {
-    new Setting(container).setName("Account").setHeading();
+    const group = this.section(container, "Account");
     renderAccountSection(
       this.syncPlugin,
       this.sectionHost(),
-      container,
+      this.groupRows(group),
       this.syncPlugin.isLoggedIn ? "Supernote Cloud" : "Sign in",
     );
   }
 
   private renderSyncing(container: HTMLElement): void {
     const host = this.sectionHost();
-    new Setting(container)
-      .setName("Syncing")
-      .setHeading()
-      .setDesc(
-        "What downloads from Supernote Cloud, and how it stays up to date.",
-      );
+    const group = this.section(
+      container,
+      "Syncing",
+      "What downloads from Supernote Cloud, and how it stays up to date.",
+    );
 
-    renderMirrorRow(this.syncPlugin, host, container, "Sync location");
+    renderMirrorRow(
+      this.syncPlugin,
+      host,
+      this.groupRows(group),
+      "Sync location",
+    );
 
     const folders = this.syncPlugin.mirroredFolders;
     const browseReason = this.syncPlugin.isLoggedIn
       ? null
       : "Sign in to Supernote Cloud first.";
-    new Setting(container)
-      .setName("Folders to sync")
-      .setDesc(
-        folders.length === 0
-          ? "No Cloud folders selected — nothing downloads yet."
-          : "Cloud folders that download into the Mirror. One-way: vault edits are not uploaded.",
-      )
-      .addButton((button) => {
-        button
-          .setButtonText("Select folders")
-          .setDisabled(Boolean(browseReason))
-          .onClick(() =>
-            this.syncPlugin.openCloudBrowser(() => this.display()),
-          );
-        if (browseReason) {
-          button.setTooltip(browseReason);
-        }
-      });
+    group.addSetting((setting) =>
+      setting
+        .setName("Folders to sync")
+        .setDesc(
+          folders.length === 0
+            ? "No Cloud folders selected — nothing downloads yet."
+            : "Cloud folders that download into the Mirror. One-way: vault edits are not uploaded.",
+        )
+        .addButton((button) => {
+          button
+            .setButtonText("Select folders")
+            .setDisabled(Boolean(browseReason))
+            .onClick(() =>
+              this.syncPlugin.openCloudBrowser(() => this.display()),
+            );
+          if (browseReason) {
+            button.setTooltip(browseReason);
+          }
+        }),
+    );
     for (const folder of folders) {
-      new Setting(container).setName(folder.remotePath).addButton((button) =>
-        button
-          .setIcon("trash-2")
-          .setTooltip("Stop mirroring this folder")
-          .onClick(() => void this.removeMirroredFolder(folder)),
+      group.addSetting((setting) =>
+        setting.setName(folder.remotePath).addButton((button) =>
+          button
+            .setIcon("trash-2")
+            .setTooltip("Stop mirroring this folder")
+            .onClick(() => void this.removeMirroredFolder(folder)),
+        ),
       );
     }
 
-    renderPairedFolderRow(this.syncPlugin, host, container);
+    renderPairedFolderRow(this.syncPlugin, host, this.groupRows(group));
 
-    new Setting(container)
-      .setName("Automatic sync")
-      .setDesc("Minutes between syncs. Use 0 to turn it off.")
-      .addText((text) => {
-        text.inputEl.type = "number";
-        text.inputEl.min = "0";
-        text
-          .setValue(String(this.syncPlugin.autoSyncMinutes))
-          .onChange(async (value) => {
+    const minutes = this.syncPlugin.autoSyncMinutes;
+    if (minutes > 0) {
+      this.lastAutoSyncMinutes = minutes;
+    }
+    group.addSetting((setting) =>
+      setting
+        .setName("Sync automatically")
+        .setDesc("Sync in the background on a schedule.")
+        .addToggle((toggle) =>
+          toggle.setValue(minutes > 0).onChange(async (value) => {
+            await this.syncPlugin.updateInstanceExecutionSettings({
+              autoSyncMinutes: value ? this.lastAutoSyncMinutes : 0,
+            });
+            this.display();
+          }),
+        ),
+    );
+    if (minutes > 0) {
+      group.addSetting((setting) =>
+        setting.setName("Minutes between syncs").addText((text) => {
+          text.inputEl.type = "number";
+          text.inputEl.min = "1";
+          text.setValue(String(minutes)).onChange(async (value) => {
             const interval = Number(value);
-            if (Number.isFinite(interval) && interval >= 0) {
+            if (Number.isFinite(interval) && interval >= 1) {
+              this.lastAutoSyncMinutes = interval;
               await this.syncPlugin.updateInstanceExecutionSettings({
                 autoSyncMinutes: interval,
               });
             }
           });
-      });
-    new Setting(container)
-      .setName("Run Automations on this device")
-      .setDesc("Not synced — applies after automatic and manual sync here.")
-      .addToggle((toggle) =>
-        toggle
-          .setValue(this.syncPlugin.runAutomationsOnThisDevice)
-          .onChange((value) =>
-            this.syncPlugin.updateInstanceExecutionSettings({
-              runAutomationsOnThisDevice: value,
+        }),
+      );
+    }
+
+    group.addSetting((setting) =>
+      setting
+        .setName("Default export folder")
+        .setDesc(
+          "Vault folder exports are written into by default. Each note exports to its source path (relative to the Mirror folder) underneath it. Leave empty to export to the source path at the vault root.",
+        )
+        .addText((text) =>
+          text
+            .setPlaceholder(DEFAULT_SETTINGS.exportFolder)
+            .setValue(this.syncPlugin.settings.exportFolder)
+            .onChange(async (value) => {
+              await this.syncPlugin.updateSettings({ exportFolder: value });
             }),
-          ),
-      );
-    new Setting(container)
-      .setName("Default export folder")
-      .setDesc(
-        "Vault folder exports are written into by default. Each note exports to its source path (relative to the Mirror folder) underneath it. Leave empty to export to the source path at the vault root.",
-      )
-      .addText((text) =>
-        text
-          .setPlaceholder(DEFAULT_SETTINGS.exportFolder)
-          .setValue(this.syncPlugin.settings.exportFolder)
-          .onChange(async (value) => {
-            await this.syncPlugin.updateSettings({ exportFolder: value });
-          }),
-      );
+        ),
+    );
   }
 
   private async removeMirroredFolder(
@@ -193,10 +247,11 @@ export class SupernoteSyncSettingTab extends PluginSettingTab {
   }
 
   private renderTranscription(container: HTMLElement): void {
-    new Setting(container)
-      .setName("Transcription")
-      .setHeading()
-      .setDesc("Turn handwriting in synced notebooks into text.");
+    const group = this.section(
+      container,
+      "Transcription",
+      "Turn handwriting in synced notebooks into text.",
+    );
     const row = this.syncPlugin
       .setupPrerequisites()
       .find((prerequisite) => prerequisite.id === "transcription");
@@ -218,28 +273,45 @@ export class SupernoteSyncSettingTab extends PluginSettingTab {
           : engine === "codex"
             ? "Codex CLI"
             : "Custom command";
-    new Setting(container)
-      .setName(label)
-      .setDesc(
-        [
-          model ? `Model: ${model}` : null,
-          row?.detail ?? "Configure Transcription.",
-        ]
-          .filter(Boolean)
-          .join(" · "),
-      )
-      .addButton((button) =>
-        button
-          .setButtonText("Configure")
-          .onClick(() => this.open(transcriptionEditorView(this.syncPlugin))),
-      );
+    group.addSetting((setting) =>
+      setting
+        .setName(label)
+        .setDesc(
+          [
+            model ? `Model: ${model}` : null,
+            row?.detail ?? "Configure Transcription.",
+          ]
+            .filter(Boolean)
+            .join(" · "),
+        )
+        .addButton((button) =>
+          button
+            .setButtonText("Configure")
+            .onClick(() => this.open(transcriptionEditorView(this.syncPlugin))),
+        ),
+    );
   }
 
   private renderAutomations(container: HTMLElement): void {
-    new Setting(container)
-      .setName("Automations")
-      .setHeading()
-      .setDesc("Deliver changed notebook pages to a command or agent.");
+    const group = this.section(
+      container,
+      "Automations",
+      "Deliver changed notebook pages to a command or agent.",
+    );
+    group.addSetting((setting) =>
+      setting
+        .setName("Run Automations on this device")
+        .setDesc("Not synced — applies after automatic and manual sync here.")
+        .addToggle((toggle) =>
+          toggle
+            .setValue(this.syncPlugin.runAutomationsOnThisDevice)
+            .onChange((value) =>
+              this.syncPlugin.updateInstanceExecutionSettings({
+                runAutomationsOnThisDevice: value,
+              }),
+            ),
+        ),
+    );
     const mirroredNotes = this.syncPlugin.getMirroredNotePaths();
     const automations = sortAutomationList(
       this.syncPlugin.settings.watchHooks,
@@ -247,89 +319,101 @@ export class SupernoteSyncSettingTab extends PluginSettingTab {
         this.syncPlugin.getAutomationBlockingReason(automation, mirroredNotes),
     );
     if (automations.length === 0) {
-      new Setting(container)
-        .setName("No Automations")
-        .setDesc("Create an Automation to deliver changed notebook pages.");
+      group.addSetting((setting) =>
+        setting
+          .setName("No Automations")
+          .setDesc("Create an Automation to deliver changed notebook pages."),
+      );
     }
     for (const item of automations) {
       const { automation, blockingReason } = item;
-      new Setting(container)
-        .setName(automation.name || "Untitled Automation")
-        .setDesc(
-          [
-            automation.sourceNote || "No source notebook",
-            actionLabel(automation.action),
-            blockingReason ?? "Ready",
-          ].join(" · "),
-        )
-        .addButton((button) => {
-          button
-            .setButtonText("Run now")
-            .setDisabled(Boolean(blockingReason))
-            .onClick(async () => {
-              button.setDisabled(true).setButtonText("Running…");
-              await this.syncPlugin.runWatchHookManually(automation.id);
-              this.display();
-            });
-          if (blockingReason) {
-            button.setTooltip(blockingReason);
-          }
-        })
-        .addButton((button) =>
-          button
-            .setButtonText("Edit")
-            .onClick(() =>
-              this.open(automationEditorView(this.syncPlugin, automation)),
-            ),
-        );
+      group.addSetting((setting) =>
+        setting
+          .setName(automation.name || "Untitled Automation")
+          .setDesc(
+            [
+              automation.sourceNote || "No source notebook",
+              actionLabel(automation.action),
+              blockingReason ?? "Ready",
+            ].join(" · "),
+          )
+          .addButton((button) => {
+            button
+              .setButtonText("Run now")
+              .setDisabled(Boolean(blockingReason))
+              .onClick(async () => {
+                button.setDisabled(true).setButtonText("Running…");
+                await this.syncPlugin.runWatchHookManually(automation.id);
+                this.display();
+              });
+            if (blockingReason) {
+              button.setTooltip(blockingReason);
+            }
+          })
+          .addButton((button) =>
+            button
+              .setButtonText("Edit")
+              .onClick(() =>
+                this.open(automationEditorView(this.syncPlugin, automation)),
+              ),
+          ),
+      );
     }
-    new Setting(container).addButton((button) =>
-      button
-        .setButtonText("Add Automation")
-        .onClick(() => this.open(automationEditorView(this.syncPlugin))),
+    group.addSetting((setting) =>
+      setting.addButton((button) =>
+        button
+          .setButtonText("Add Automation")
+          .onClick(() => this.open(automationEditorView(this.syncPlugin))),
+      ),
     );
   }
 
   private renderStatus(container: HTMLElement): void {
-    new Setting(container).setName("Status").setHeading();
-    new Setting(container)
-      .setName("Last sync")
-      .setDesc(
-        this.syncPlugin.lastSyncAt
-          ? `${syncOutcomeLabel(this.syncPlugin.lastSyncOutcome)} — ${new Date(
-              this.syncPlugin.lastSyncAt,
-            ).toLocaleString()}`
-          : syncOutcomeLabel(this.syncPlugin.lastSyncOutcome),
-      );
+    const group = this.section(container, "Status");
+    group.addSetting((setting) =>
+      setting
+        .setName("Last sync")
+        .setDesc(
+          this.syncPlugin.lastSyncAt
+            ? `${syncOutcomeLabel(this.syncPlugin.lastSyncOutcome)} — ${new Date(
+                this.syncPlugin.lastSyncAt,
+              ).toLocaleString()}`
+            : syncOutcomeLabel(this.syncPlugin.lastSyncOutcome),
+        ),
+    );
     const syncReason = this.syncPlugin.syncBlockingReason;
-    new Setting(container)
-      .setName("Sync now")
-      .setDesc(
-        syncReason ??
-          "Download Mirror changes and synchronize the optional Paired folder.",
-      )
-      .addButton((button) => {
-        button
-          .setCta()
-          .setButtonText("Sync now")
-          .setDisabled(Boolean(syncReason))
-          .onClick(async () => {
-            button.setDisabled(true).setButtonText("Syncing…");
-            await this.syncPlugin.syncMirroredNotebooks();
-            this.display();
-          });
-        if (syncReason) {
-          button.setTooltip(syncReason);
-        }
-      });
-    new Setting(container)
-      .setName("Diagnostics")
-      .setDesc("Copy a secret-free report for a bug report.")
-      .addButton((button) =>
-        button
-          .setButtonText("Copy diagnostics")
-          .onClick(() => void this.syncPlugin.copyDiagnostics()),
-      );
+    group.addSetting((setting) =>
+      setting
+        .setName("Sync now")
+        .setDesc(
+          syncReason ??
+            "Download Mirror changes and synchronize the optional Paired folder.",
+        )
+        .addButton((button) => {
+          button
+            .setCta()
+            .setButtonText("Sync now")
+            .setDisabled(Boolean(syncReason))
+            .onClick(async () => {
+              button.setDisabled(true).setButtonText("Syncing…");
+              await this.syncPlugin.syncMirroredNotebooks();
+              this.display();
+            });
+          if (syncReason) {
+            button.setTooltip(syncReason);
+          }
+        }),
+    );
+    group.addSetting((setting) =>
+      setting
+        .setName("Diagnostics")
+        .setDesc("Copy a secret-free report for a bug report.")
+        .addButton((button) =>
+          button
+            .setButtonText("Copy diagnostics")
+            .onClick(() => void this.syncPlugin.copyDiagnostics()),
+        ),
+    );
   }
 
   display(): void {

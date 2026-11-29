@@ -34,6 +34,16 @@ export const flowSectionHost = (modal: SettingsFlowModal): SectionHost => ({
   openFlow: (view) => modal.push(view),
 });
 
+// Renders one setting row: `new Setting(container)` in the setup flow modal,
+// `group.addSetting(...)` in the settings tab's SettingGroups.
+export type SettingRowSink = (render: (setting: Setting) => void) => void;
+
+export const containerRowSink =
+  (container: HTMLElement): SettingRowSink =>
+  (render) => {
+    render(new Setting(container));
+  };
+
 const prerequisite = (
   plugin: SupernoteSyncPlugin,
   id: SetupPrerequisiteId,
@@ -88,7 +98,7 @@ const chooseMirrorFolder = (
 export const renderAccountSection = (
   plugin: SupernoteSyncPlugin,
   host: SectionHost,
-  container: HTMLElement,
+  addRow: SettingRowSink,
   rowName = "Account",
 ): void => {
   let email = "";
@@ -99,80 +109,84 @@ export const renderAccountSection = (
   // versa), so the region must be right before signing in. Hidden once
   // signed in — changing it signs you out (see updateSettings).
   if (!plugin.isLoggedIn) {
-    new Setting(container)
-      .setName("Server region")
-      .setDesc(
-        "Where your Supernote account was registered. Pick China if your account was created on cloud.supernote.com.cn — the wrong region looks like a wrong password.",
-      )
-      .addDropdown((dropdown) =>
-        dropdown
-          .addOption("international", "International")
-          .addOption("china", "China")
-          .setValue(plugin.settings.cloudRegion)
-          .onChange((value) => {
-            void plugin.updateSettings({
-              cloudRegion: value === "china" ? "china" : "international",
-            });
-          }),
-      );
+    addRow((setting) =>
+      setting
+        .setName("Server region")
+        .setDesc(
+          "Where your Supernote account was registered. Pick China if your account was created on cloud.supernote.com.cn — the wrong region looks like a wrong password.",
+        )
+        .addDropdown((dropdown) =>
+          dropdown
+            .addOption("international", "International")
+            .addOption("china", "China")
+            .setValue(plugin.settings.cloudRegion)
+            .onChange((value) => {
+              void plugin.updateSettings({
+                cloudRegion: value === "china" ? "china" : "international",
+              });
+            }),
+        ),
+    );
   }
-  new Setting(container)
-    .setName(rowName)
-    .setDesc(prerequisite(plugin, "account").detail)
-    .addText((text) => {
-      text.inputEl.hidden = plugin.isLoggedIn;
-      text.setPlaceholder("Email").onChange((value) => {
-        email = value;
-      });
-    })
-    .addText((text) => {
-      text.inputEl.hidden = plugin.isLoggedIn;
-      text.inputEl.type = "password";
-      passwordInput = text.inputEl;
-      text.setPlaceholder("Password").onChange((value) => {
-        password = value;
-      });
-    })
-    .addButton((button) => {
-      if (plugin.isLoggedIn) {
-        button.setButtonText("Log out").onClick(async () => {
-          await plugin.logout();
-          host.refresh();
+  addRow((setting) =>
+    setting
+      .setName(rowName)
+      .setDesc(prerequisite(plugin, "account").detail)
+      .addText((text) => {
+        text.inputEl.hidden = plugin.isLoggedIn;
+        text.setPlaceholder("Email").onChange((value) => {
+          email = value;
         });
-        return;
-      }
-      button
-        .setCta()
-        .setButtonText("Sign in")
-        .onClick(async () => {
-          button.setDisabled(true).setButtonText("Signing in…");
-          try {
-            const result = await plugin.login(email, password);
-            password = "";
-            if (passwordInput) {
-              passwordInput.value = "";
-            }
-            if (result?.status === "verification-required") {
-              new SupernoteVerificationModal(
-                plugin.app,
-                plugin,
-                result.challenge,
-                () => host.refresh(),
-              ).open();
-            } else {
-              host.refresh();
-            }
-          } catch {
-            button.setDisabled(false).setButtonText("Sign in");
-          }
+      })
+      .addText((text) => {
+        text.inputEl.hidden = plugin.isLoggedIn;
+        text.inputEl.type = "password";
+        passwordInput = text.inputEl;
+        text.setPlaceholder("Password").onChange((value) => {
+          password = value;
         });
-    });
+      })
+      .addButton((button) => {
+        if (plugin.isLoggedIn) {
+          button.setButtonText("Log out").onClick(async () => {
+            await plugin.logout();
+            host.refresh();
+          });
+          return;
+        }
+        button
+          .setCta()
+          .setButtonText("Sign in")
+          .onClick(async () => {
+            button.setDisabled(true).setButtonText("Signing in…");
+            try {
+              const result = await plugin.login(email, password);
+              password = "";
+              if (passwordInput) {
+                passwordInput.value = "";
+              }
+              if (result?.status === "verification-required") {
+                new SupernoteVerificationModal(
+                  plugin.app,
+                  plugin,
+                  result.challenge,
+                  () => host.refresh(),
+                ).open();
+              } else {
+                host.refresh();
+              }
+            } catch {
+              button.setDisabled(false).setButtonText("Sign in");
+            }
+          });
+      }),
+  );
 };
 
 export const renderMirrorRow = (
   plugin: SupernoteSyncPlugin,
   host: SectionHost,
-  container: HTMLElement,
+  addRow: SettingRowSink,
   rowName = "Mirror",
 ): void => {
   const mirror = prerequisite(plugin, "mirror");
@@ -182,50 +196,56 @@ export const renderMirrorRow = (
     plugin.isMirrorMoveRunning
       ? "Wait for the current sync, Automation run, or Mirror move to finish."
       : null;
-  new Setting(container)
-    .setName(rowName)
-    .setDesc(mirrorBusyReason ?? mirror.detail)
-    .addButton((button) =>
-      button
-        .setButtonText(mirror.state === "satisfied" ? "Move Mirror" : "Choose")
-        .setDisabled(Boolean(mirrorBusyReason))
-        .setTooltip(
-          mirrorBusyReason ?? "Choose the vault folder used for the Mirror.",
-        )
-        .onClick(() =>
-          chooseMirrorFolder(plugin, host, mirror.state === "satisfied"),
-        ),
-    );
+  addRow((setting) =>
+    setting
+      .setName(rowName)
+      .setDesc(mirrorBusyReason ?? mirror.detail)
+      .addButton((button) =>
+        button
+          .setButtonText(
+            mirror.state === "satisfied" ? "Move Mirror" : "Choose",
+          )
+          .setDisabled(Boolean(mirrorBusyReason))
+          .setTooltip(
+            mirrorBusyReason ?? "Choose the vault folder used for the Mirror.",
+          )
+          .onClick(() =>
+            chooseMirrorFolder(plugin, host, mirror.state === "satisfied"),
+          ),
+      ),
+  );
 };
 
 export const renderMirroredFoldersRow = (
   plugin: SupernoteSyncPlugin,
   host: SectionHost,
-  container: HTMLElement,
+  addRow: SettingRowSink,
 ): void => {
   const browseReason = !plugin.isLoggedIn
     ? "Sign in to Supernote Cloud first."
     : null;
-  new Setting(container)
-    .setName("Mirrored Cloud folders")
-    .setDesc(
-      `${plugin.mirroredFoldersDescription} One-way: Cloud changes download into the Mirror folder; vault edits are not uploaded.`,
-    )
-    .addButton((button) => {
-      button
-        .setButtonText("Browse cloud")
-        .setDisabled(Boolean(browseReason))
-        .onClick(() => plugin.openCloudBrowser(() => host.refresh()));
-      if (browseReason) {
-        button.setTooltip(browseReason);
-      }
-    });
+  addRow((setting) =>
+    setting
+      .setName("Mirrored Cloud folders")
+      .setDesc(
+        `${plugin.mirroredFoldersDescription} One-way: Cloud changes download into the Mirror folder; vault edits are not uploaded.`,
+      )
+      .addButton((button) => {
+        button
+          .setButtonText("Browse cloud")
+          .setDisabled(Boolean(browseReason))
+          .onClick(() => plugin.openCloudBrowser(() => host.refresh()));
+        if (browseReason) {
+          button.setTooltip(browseReason);
+        }
+      }),
+  );
 };
 
 export const renderPairedFolderRow = (
   plugin: SupernoteSyncPlugin,
   host: SectionHost,
-  container: HTMLElement,
+  addRow: SettingRowSink,
 ): void => {
   const send = prerequisite(plugin, "send-to-supernote");
   const sendReason = !plugin.isLoggedIn
@@ -233,62 +253,62 @@ export const renderPairedFolderRow = (
     : plugin.isSyncRunning || plugin.isMirrorMoveRunning
       ? "Wait for the current sync or Mirror move to finish."
       : null;
-  const sendSetting = new Setting(container)
-    .setName("Paired folder")
-    .setDesc(sendReason ?? send.detail);
-  if (!plugin.sendToSupernoteEnabled) {
-    sendSetting.addButton((button) =>
-      button
-        .setButtonText("Enable")
-        .setDisabled(Boolean(sendReason))
-        .setTooltip(sendReason ?? "Choose a Supernote Cloud folder.")
-        .onClick(() =>
-          plugin.openSendToSupernoteFolderPicker(() => host.refresh()),
-        ),
-    );
-    return;
-  }
-  sendSetting
-    .addButton((button) =>
-      button
-        .setButtonText("Change folder")
-        .setDisabled(Boolean(sendReason))
-        .onClick(() =>
-          plugin.openSendToSupernoteFolderPicker(() => host.refresh()),
-        ),
-    )
-    .addButton((button) =>
-      button
-        .setWarning()
-        .setButtonText("Disable")
-        .setDisabled(Boolean(sendReason))
-        .onClick(async () => {
-          const preview = await plugin.previewDisablePair();
-          if (!preview.coveredByMirror && preview.localFiles.length > 0) {
-            if (
-              !(await confirmPairLocalRemoval(
-                plugin.app,
-                preview.localFiles.length,
-                "Disable",
-              ))
-            ) {
-              return;
-            }
-            await plugin.disableSendToSupernote(preview);
-            host.refresh();
-            return;
-          }
-          host.confirm(
-            "Disable Paired folder?",
-            "Two-way synchronization will stop. Supernote Cloud will not change.",
-            "Disable",
-            async () => {
+  addRow((setting) => {
+    setting.setName("Paired folder").setDesc(sendReason ?? send.detail);
+    if (!plugin.sendToSupernoteEnabled) {
+      setting.addButton((button) =>
+        button
+          .setButtonText("Enable")
+          .setDisabled(Boolean(sendReason))
+          .setTooltip(sendReason ?? "Choose a Supernote Cloud folder.")
+          .onClick(() =>
+            plugin.openSendToSupernoteFolderPicker(() => host.refresh()),
+          ),
+      );
+      return;
+    }
+    setting
+      .addButton((button) =>
+        button
+          .setButtonText("Change folder")
+          .setDisabled(Boolean(sendReason))
+          .onClick(() =>
+            plugin.openSendToSupernoteFolderPicker(() => host.refresh()),
+          ),
+      )
+      .addButton((button) =>
+        button
+          .setWarning()
+          .setButtonText("Disable")
+          .setDisabled(Boolean(sendReason))
+          .onClick(async () => {
+            const preview = await plugin.previewDisablePair();
+            if (!preview.coveredByMirror && preview.localFiles.length > 0) {
+              if (
+                !(await confirmPairLocalRemoval(
+                  plugin.app,
+                  preview.localFiles.length,
+                  "Disable",
+                ))
+              ) {
+                return;
+              }
               await plugin.disableSendToSupernote(preview);
               host.refresh();
-            },
-          );
-        }),
-    );
+              return;
+            }
+            host.confirm(
+              "Disable Paired folder?",
+              "Two-way synchronization will stop. Supernote Cloud will not change.",
+              "Disable",
+              async () => {
+                await plugin.disableSendToSupernote(preview);
+                host.refresh();
+              },
+            );
+          }),
+      );
+  });
 };
 
 export const setupFlowView = (
@@ -298,10 +318,11 @@ export const setupFlowView = (
   title: "Supernote setup",
   render: (modal, container) => {
     const host = flowSectionHost(modal);
-    renderAccountSection(plugin, host, container);
-    renderMirrorRow(plugin, host, container);
-    renderMirroredFoldersRow(plugin, host, container);
-    renderPairedFolderRow(plugin, host, container);
+    const addRow = containerRowSink(container);
+    renderAccountSection(plugin, host, addRow);
+    renderMirrorRow(plugin, host, addRow);
+    renderMirroredFoldersRow(plugin, host, addRow);
+    renderPairedFolderRow(plugin, host, addRow);
 
     new Setting(container)
       .setName("Transcription")
