@@ -1,4 +1,4 @@
-import { Notice, Setting } from "obsidian";
+import { Notice, Setting, SettingGroup } from "obsidian";
 
 import type SupernoteSyncPlugin from "../main";
 import {
@@ -49,78 +49,50 @@ export const automationEditorView = (
           text: configurationBlock,
         });
       }
-      new Setting(container).setName("Basics").setHeading();
-      new Setting(container)
-        .setName("Name")
-        .setDesc(errors.name ?? "A unique name for this Automation.")
-        .addText((text) =>
-          text
-            .setPlaceholder("Daily notes")
-            .setValue(draft.name)
-            .onChange((value) => update(host, { name: value })),
-        );
-
-      new Setting(container)
-        .setName("Source")
-        .setDesc(
-          "Apply this Automation to one notebook or to every notebook in a folder.",
-        )
-        .addDropdown((dropdown) =>
-          dropdown
-            .addOption("note", "This notebook")
-            .addOption("folder", "Every notebook in a folder")
-            .setValue(draft.sourceScope)
-            .onChange((value) =>
-              update(
-                host,
-                { sourceScope: value === "folder" ? "folder" : "note" },
-                true,
-              ),
-            ),
-        );
-
-      if (draft.sourceScope === "folder") {
-        new Setting(container)
-          .setName("Source folder")
-          .setDesc(
-            errors.sourceFolder ??
-              "Mirror folder to watch. Leave empty for the whole Mirror.",
-          )
+      const actionGroup = new SettingGroup(container);
+      actionGroup.setHeading("Automation");
+      actionGroup.addSetting((setting) =>
+        setting
+          .setName("Name")
+          .setDesc(errors.name ?? "A unique name for this Automation.")
           .addText((text) =>
             text
-              .setPlaceholder("supernote")
-              .setValue(draft.sourceFolder)
-              .onChange((value) => update(host, { sourceFolder: value })),
-          );
-      } else {
-        const mirroredNotes = plugin.getMirroredNotePaths();
-        new Setting(container)
-          .setName("Source notebook")
-          .setDesc(errors.sourceNote ?? "Choose a mirrored Supernote notebook.")
-          .addDropdown((dropdown) => {
-            if (draft.sourceNote && !mirroredNotes.includes(draft.sourceNote)) {
-              dropdown.addOption(
-                draft.sourceNote,
-                `${draft.sourceNote} (missing)`,
-              );
-            }
-            if (mirroredNotes.length === 0 && !draft.sourceNote) {
-              dropdown.addOption("", "No mirrored notebooks");
-            }
-            for (const path of mirroredNotes) {
-              dropdown.addOption(path, path);
-            }
+              .setPlaceholder("Daily notes")
+              .setValue(draft.name)
+              .onChange((value) => update(host, { name: value })),
+          ),
+      );
+      actionGroup.addSetting((setting) =>
+        setting
+          .setName("Action type")
+          .setDesc(errors.action ?? "Choose what receives each batch.")
+          .addDropdown((dropdown) =>
             dropdown
-              .setValue(draft.sourceNote)
-              .setDisabled(mirroredNotes.length === 0)
-              .onChange((value) => update(host, { sourceNote: value }));
-          });
-      }
+              .addOption("command", "Custom command")
+              .addOption("transcribe", "Transcribe (OCR)")
+              .addOption("claude", "Claude Code")
+              .addOption("codex", "Codex CLI")
+              .setValue(draft.action)
+              .onChange((value) =>
+                update(
+                  host,
+                  {
+                    action:
+                      value === "claude" ||
+                      value === "codex" ||
+                      value === "transcribe"
+                        ? value
+                        : "command",
+                  },
+                  true,
+                ),
+              ),
+          ),
+      );
 
-      if (draft.action !== "transcribe") {
-        new Setting(container).setName("Batch").setHeading();
-        if (draft.action === "command") {
-          new Setting(container)
+      if (draft.action === "command") {
+        actionGroup.addSetting((setting) =>
+          setting
             .setName("Format")
             .setDesc(
               "Images contain page PNGs. Markdown uses existing device recognition.",
@@ -135,142 +107,195 @@ export const automationEditorView = (
                     format: value === "markdown" ? "markdown" : "images",
                   }),
                 ),
-            );
-        } else {
-          new Setting(container)
-            .setName("Page images")
-            .setDesc("Agent actions receive native-resolution page images.");
-        }
-      }
-
-      new Setting(container).setName("Action").setHeading();
-      new Setting(container)
-        .setName("Action type")
-        .setDesc(errors.action ?? "Choose what receives each batch.")
-        .addDropdown((dropdown) =>
-          dropdown
-            .addOption("command", "Custom command")
-            .addOption("transcribe", "Transcribe (OCR)")
-            .addOption("claude", "Claude Code")
-            .addOption("codex", "Codex CLI")
-            .setValue(draft.action)
-            .onChange((value) =>
-              update(
-                host,
-                {
-                  action:
-                    value === "claude" ||
-                    value === "codex" ||
-                    value === "transcribe"
-                      ? value
-                      : "command",
-                },
-                true,
-              ),
             ),
         );
-
-      if (draft.action === "command") {
-        new Setting(container)
-          .setName("Command")
-          .setDesc(
-            errors.action ??
-              "Use {{folder}} for the batch and {{note}} for the source path.",
-          )
-          .addTextArea((text) =>
-            text
-              .setPlaceholder('/absolute/path/to/tool "{{folder}}" "{{note}}"')
-              .setValue(draft.command)
-              .onChange((value) => update(host, { command: value })),
-          );
+        actionGroup.addSetting((setting) =>
+          setting
+            .setName("Command")
+            .setDesc(
+              errors.action ??
+                "Use {{folder}} for the batch and {{note}} for the source path.",
+            )
+            .addTextArea((text) =>
+              text
+                .setPlaceholder(
+                  '/absolute/path/to/tool "{{folder}}" "{{note}}"',
+                )
+                .setValue(draft.command)
+                .onChange((value) => update(host, { command: value })),
+            ),
+        );
       } else if (draft.action === "transcribe") {
-        new Setting(container)
-          .setName("Transcription")
-          .setDesc(
-            errors.action ??
-              "Uses the transcription engine from Settings. Each changed notebook's pages are transcribed and written to the keep folder below, mirroring its path in the Mirror.",
-          );
+        actionGroup.addSetting((setting) =>
+          setting
+            .setName("Transcription")
+            .setDesc(
+              errors.action ??
+                "Uses the transcription engine from Settings. Each changed notebook's pages are transcribed and written to the keep folder below, mirroring its path in the Mirror.",
+            ),
+        );
       } else {
-        new Setting(container)
-          .setName("Prompt")
-          .setDesc(
-            errors.action ??
-              "Instructions sent with the exported notebook pages.",
-          )
-          .addTextArea((text) =>
-            text
-              .setPlaceholder("/supernote-dispatch")
-              .setValue(draft.prompt)
-              .onChange((value) => update(host, { prompt: value })),
-          );
+        actionGroup.addSetting((setting) =>
+          setting
+            .setName("Prompt")
+            .setDesc(
+              errors.action ??
+                "Instructions sent with the exported notebook pages, which arrive as native-resolution page images.",
+            )
+            .addTextArea((text) =>
+              text
+                .setPlaceholder("/supernote-dispatch")
+                .setValue(draft.prompt)
+                .onChange((value) => update(host, { prompt: value })),
+            ),
+        );
         if (draft.action === "claude") {
-          const modelSetting = new Setting(container)
-            .setName("Model")
-            .setDesc("Blank uses the Claude Code default.");
-          addClaudeModelPicker(modelSetting, {
-            value: draft.model,
-            onChange: (value) => update(host, { model: value }),
+          actionGroup.addSetting((setting) => {
+            setting
+              .setName("Model")
+              .setDesc("Blank uses the Claude Code default.");
+            addClaudeModelPicker(setting, {
+              value: draft.model,
+              onChange: (value) => update(host, { model: value }),
+            });
           });
-          new Setting(container)
-            .setName("Allowed tools")
-            .setDesc(
-              "Comma-separated tools available without an interactive prompt.",
-            )
-            .addText((text) =>
-              text
-                .setValue(draft.claudeAllowedTools)
-                .onChange((value) =>
-                  update(host, { claudeAllowedTools: value }),
-                ),
-            );
+          actionGroup.addSetting((setting) =>
+            setting
+              .setName("Allowed tools")
+              .setDesc(
+                "Comma-separated tools available without an interactive prompt.",
+              )
+              .addText((text) =>
+                text
+                  .setValue(draft.claudeAllowedTools)
+                  .onChange((value) =>
+                    update(host, { claudeAllowedTools: value }),
+                  ),
+              ),
+          );
         } else {
-          new Setting(container)
-            .setName("Model")
-            .setDesc("Blank uses the Codex CLI default.")
-            .addText((text) =>
-              text
-                .setPlaceholder("Default")
-                .setValue(draft.model)
-                .onChange((value) => update(host, { model: value })),
-            );
-          new Setting(container)
-            .setName("Sandbox")
-            .setDesc(
-              draft.codexSandbox === "danger-full-access"
-                ? "Warning: full access disables process and filesystem isolation."
-                : "Controls the files and processes Codex may access.",
-            )
-            .addDropdown((dropdown) =>
-              dropdown
-                .addOption("workspace-write", "Workspace write")
-                .addOption("read-only", "Read only")
-                .addOption("danger-full-access", "Danger: full access")
-                .setValue(draft.codexSandbox)
-                .onChange((value) =>
-                  update(host, {
-                    codexSandbox:
-                      value === "read-only" || value === "danger-full-access"
-                        ? value
-                        : "workspace-write",
-                  }),
-                ),
-            );
+          actionGroup.addSetting((setting) =>
+            setting
+              .setName("Model")
+              .setDesc("Blank uses the Codex CLI default.")
+              .addText((text) =>
+                text
+                  .setPlaceholder("Default")
+                  .setValue(draft.model)
+                  .onChange((value) => update(host, { model: value })),
+              ),
+          );
+          actionGroup.addSetting((setting) =>
+            setting
+              .setName("Sandbox")
+              .setDesc(
+                draft.codexSandbox === "danger-full-access"
+                  ? "Warning: full access disables process and filesystem isolation."
+                  : "Controls the files and processes Codex may access.",
+              )
+              .addDropdown((dropdown) =>
+                dropdown
+                  .addOption("workspace-write", "Workspace write")
+                  .addOption("read-only", "Read only")
+                  .addOption("danger-full-access", "Danger: full access")
+                  .setValue(draft.codexSandbox)
+                  .onChange((value) =>
+                    update(host, {
+                      codexSandbox:
+                        value === "read-only" || value === "danger-full-access"
+                          ? value
+                          : "workspace-write",
+                    }),
+                  ),
+              ),
+          );
         }
       }
 
-      new Setting(container).setName("Retention").setHeading();
-      new Setting(container)
-        .setName("Keep folder")
-        .setDesc(
-          errors.keepFolder ??
-            "Optional vault folder for saved batches. Blank removes successful temporary batches.",
-        )
-        .addText((text) =>
-          text
-            .setPlaceholder("Automation batches")
-            .setValue(draft.keepFolder)
-            .onChange((value) => update(host, { keepFolder: value })),
+      const sourceGroup = new SettingGroup(container);
+      sourceGroup.setHeading("Source and retention");
+      sourceGroup.addSetting((setting) =>
+        setting
+          .setName("Source")
+          .setDesc(
+            "Apply this Automation to one notebook or to every notebook in a folder.",
+          )
+          .addDropdown((dropdown) =>
+            dropdown
+              .addOption("note", "This notebook")
+              .addOption("folder", "Every notebook in a folder")
+              .setValue(draft.sourceScope)
+              .onChange((value) =>
+                update(
+                  host,
+                  { sourceScope: value === "folder" ? "folder" : "note" },
+                  true,
+                ),
+              ),
+          ),
+      );
+
+      if (draft.sourceScope === "folder") {
+        sourceGroup.addSetting((setting) =>
+          setting
+            .setName("Source folder")
+            .setDesc(
+              errors.sourceFolder ??
+                "Mirror folder to watch. Leave empty for the whole Mirror.",
+            )
+            .addText((text) =>
+              text
+                .setPlaceholder("supernote")
+                .setValue(draft.sourceFolder)
+                .onChange((value) => update(host, { sourceFolder: value })),
+            ),
         );
+      } else {
+        const mirroredNotes = plugin.getMirroredNotePaths();
+        sourceGroup.addSetting((setting) =>
+          setting
+            .setName("Source notebook")
+            .setDesc(
+              errors.sourceNote ?? "Choose a mirrored Supernote notebook.",
+            )
+            .addDropdown((dropdown) => {
+              if (
+                draft.sourceNote &&
+                !mirroredNotes.includes(draft.sourceNote)
+              ) {
+                dropdown.addOption(
+                  draft.sourceNote,
+                  `${draft.sourceNote} (missing)`,
+                );
+              }
+              if (mirroredNotes.length === 0 && !draft.sourceNote) {
+                dropdown.addOption("", "No mirrored notebooks");
+              }
+              for (const path of mirroredNotes) {
+                dropdown.addOption(path, path);
+              }
+              dropdown
+                .setValue(draft.sourceNote)
+                .setDisabled(mirroredNotes.length === 0)
+                .onChange((value) => update(host, { sourceNote: value }));
+            }),
+        );
+      }
+
+      sourceGroup.addSetting((setting) =>
+        setting
+          .setName("Keep folder")
+          .setDesc(
+            errors.keepFolder ??
+              "Optional vault folder for saved batches. Blank removes successful temporary batches.",
+          )
+          .addText((text) =>
+            text
+              .setPlaceholder("Automation batches")
+              .setValue(draft.keepFolder)
+              .onChange((value) => update(host, { keepFolder: value })),
+          ),
+      );
 
       const actions = new Setting(container);
       if (!isNew) {
