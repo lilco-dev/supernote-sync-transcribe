@@ -22,6 +22,7 @@ export const EXPORT_FORMAT_LABELS: Record<ExportFormat, string> = {
   "markdown-pdf": "Markdown + PDF",
   "markdown-images": "Markdown + images",
   "formatted-markdown": "Markdown (formatted transcription)",
+  "formatted-markdown-pages": "Markdown (transcript + page embeds)",
   "formatted-markdown-pdf": "Markdown (formatted transcription) + PDF",
 };
 
@@ -35,6 +36,7 @@ const BASE_EXPORT_FORMATS: readonly ExportFormat[] = [
 
 const FORMATTED_EXPORT_FORMATS: readonly ExportFormat[] = [
   "formatted-markdown",
+  "formatted-markdown-pages",
   "formatted-markdown-pdf",
 ];
 
@@ -46,12 +48,16 @@ export const availableExportFormats = (
     : BASE_EXPORT_FORMATS;
 
 export const coerceAvailableExportFormat = (
-  format: ExportFormat,
+  format: ExportFormat | null,
   availability: TranscriptionAvailability,
 ): ExportFormat =>
-  availableExportFormats(availability).includes(format)
+  format && availableExportFormats(availability).includes(format)
     ? format
-    : "markdown-images";
+    : availability.visible && availability.enabled
+      ? "formatted-markdown-pages"
+      : "markdown-images";
 
 export const isDocumentExportFormat = (format: ExportFormat): boolean =>
-  format === "formatted-markdown" || format === "formatted-markdown-pdf";
+  format === "formatted-markdown" ||
+  format === "formatted-markdown-pages" ||
+  format === "formatted-markdown-pdf";

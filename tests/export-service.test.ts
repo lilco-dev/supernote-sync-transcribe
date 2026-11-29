@@ -9,6 +9,7 @@ import type { OcrPort, OcrRequest, OcrResult } from "../src/ocr/types";
 import {
   ExportCollisionError,
   ExportService,
+  defaultExportFilename,
   type ExportServiceOptions,
 } from "../src/export/export-service";
 import type { PdfExporter } from "../src/export/pdf-export";
@@ -687,6 +688,37 @@ describe("ExportService", () => {
     );
   });
 
+  it("exports a formatted document with page embeds and no image files", async () => {
+    const vault = createVault();
+    const service = createService(vault, {
+      ocr: preparedOcr(async () => ({
+        pageText: new Map(),
+        documentText: "# Journal",
+        failedPages: [],
+        errors: [],
+      })),
+    });
+
+    const result = await service.exportPages({
+      rawNotePath,
+      selectedPages: [3, 4],
+      useOcr: true,
+      format: "formatted-markdown-pages",
+      filename: "embeds",
+      destination: "Journal",
+      overwrite: false,
+    });
+
+    expect(result.paths).toEqual(["Journal/embeds.md"]);
+    expect([...vault.binary.keys()]).toEqual([rawNotePath]);
+    const markdown = vault.text.get("Journal/embeds.md")!;
+    expect(markdown.indexOf("# Journal")).toBeLessThan(
+      markdown.indexOf(`![[${rawNotePath}#page=3]]`),
+    );
+    expect(markdown).toContain(`![[${rawNotePath}#page=4]]`);
+    expect(markdown).not.toContain(".png");
+  });
+
   it("isolates custom document instructions in requests and output provenance", async () => {
     const vault = createVault();
     const transcribe = vi.fn(async (request: OcrRequest) => ({
@@ -773,6 +805,7 @@ describe("ExportService", () => {
     ["markdown-pdf", ["Journal/export.md", "Attachments/export.pdf"]],
     ["markdown-images", ["Journal/export.md", "Attachments/export p03.png"]],
     ["formatted-markdown", ["Journal/export.md"]],
+    ["formatted-markdown-pages", ["Journal/export.md"]],
     ["formatted-markdown-pdf", ["Journal/export.md", "Attachments/export.pdf"]],
   ] as const)("plans the %s format", async (format, expectedPaths) => {
     const vault = createVault();
@@ -822,5 +855,25 @@ describe("ExportService", () => {
     expect(vault.exists).toHaveBeenCalledWith("Journal/existing.md");
     expect(readText).not.toHaveBeenCalledWith("Journal/existing.md");
     expect(readBinary).not.toHaveBeenCalledWith("Journal/existing.md");
+  });
+});
+
+describe("defaultExportFilename", () => {
+  it("uses the book name alone for a whole-notebook selection", () => {
+    expect(defaultExportFilename("7 July 2026.note", [1, 2, 3, 4, 5], 5)).toBe(
+      "7 July 2026",
+    );
+  });
+
+  it("keeps the page-range suffix for partial selections", () => {
+    expect(defaultExportFilename("7 July 2026.note", [2, 3], 5)).toBe(
+      "7 July 2026 p2-3",
+    );
+    expect(defaultExportFilename("7 July 2026.note", [1, 5], 5)).toBe(
+      "7 July 2026 p1-5",
+    );
+    expect(defaultExportFilename("7 July 2026.note", [3], 5)).toBe(
+      "7 July 2026 p3-3",
+    );
   });
 });

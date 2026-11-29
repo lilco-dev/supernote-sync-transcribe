@@ -59,8 +59,10 @@ export interface PageExportResult {
 
 export interface ExportDefaults {
   destination: string;
-  format: ExportFormat;
+  /** The note's last-used format; null when it has never been exported. */
+  format: ExportFormat | null;
   noteFileName: string;
+  pageCount: number;
 }
 
 interface ExportPlan {
@@ -119,7 +121,9 @@ const formatExportTime = (date: Date): string =>
   `${date.toISOString().slice(0, 16).replace("T", " ")} UTC`;
 
 const isDocumentFormat = (format: ExportFormat): boolean =>
-  format === "formatted-markdown" || format === "formatted-markdown-pdf";
+  format === "formatted-markdown" ||
+  format === "formatted-markdown-pages" ||
+  format === "formatted-markdown-pdf";
 
 const writesMarkdown = (format: ExportFormat): boolean =>
   format === "markdown" ||
@@ -206,8 +210,9 @@ export class ExportService {
       destination:
         entry.lastExport?.destination ??
         exportDirForNote(this.targetFolder, this.exportFolder, notePath),
-      format: entry.lastExport?.format ?? "markdown-images",
+      format: entry.lastExport?.format ?? null,
       noteFileName: entry.fileName,
+      pageCount: entry.pageCount,
     };
   }
 
@@ -425,6 +430,9 @@ export class ExportService {
             ? {
                 formattedTranscription:
                   formattedTranscription ?? "*Transcription failed.*",
+                ...(input.format === "formatted-markdown-pages"
+                  ? { sourcePageEmbeds: true }
+                  : {}),
                 ...(customPrompt
                   ? { usesCustomDocumentInstructions: true }
                   : {}),
@@ -703,11 +711,15 @@ export class ExportService {
 export const defaultExportFilename = (
   noteFileName: string,
   selectedPages: readonly number[],
+  pageCount: number,
 ): string => {
   const pages = cleanSelectedPages(selectedPages);
   const first = pages[0];
   const last = pages.at(-1);
   if (first === undefined || last === undefined) {
+    return withoutNoteExtension(noteFileName);
+  }
+  if (pages.length === pageCount && first === 1 && last === pageCount) {
     return withoutNoteExtension(noteFileName);
   }
   return `${withoutNoteExtension(noteFileName)} p${first}-${last}`;

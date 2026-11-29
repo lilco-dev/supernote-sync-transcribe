@@ -7,6 +7,7 @@ export type ExportFormat =
   | "markdown-pdf"
   | "markdown-images"
   | "formatted-markdown"
+  | "formatted-markdown-pages"
   | "formatted-markdown-pdf";
 
 export interface LastExport {

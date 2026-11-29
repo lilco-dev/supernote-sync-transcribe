@@ -128,6 +128,41 @@ describe("export Markdown", () => {
     );
   });
 
+  it("emits the transcript then source page embeds without image embeds", () => {
+    const markdown = buildExportMarkdown({
+      ...baseInput,
+      formattedTranscription: "# Heading\n\n- one",
+      sourcePageEmbeds: true,
+      pages: [
+        {
+          pageNumber: 3,
+          imageVaultPath: null,
+          recognitionText: null,
+          textBoxes: [],
+        },
+        {
+          pageNumber: 5,
+          imageVaultPath: null,
+          recognitionText: null,
+          textBoxes: [],
+        },
+      ],
+    });
+
+    expect(markdown).toContain(
+      [
+        "# Heading",
+        "",
+        "- one",
+        "",
+        "![[supernote/Note/Journal/2026/7 July 2026.note#page=3]]",
+        "",
+        "![[supernote/Note/Journal/2026/7 July 2026.note#page=5]]",
+      ].join("\n"),
+    );
+    expect(markdown).not.toContain(".png");
+  });
+
   it("embeds a combined PDF before the page text", () => {
     const markdown = buildExportMarkdown({
       ...baseInput,

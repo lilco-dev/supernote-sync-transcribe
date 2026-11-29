@@ -17,6 +17,8 @@ export interface ExportMarkdownInput {
   exportedAt: string;
   pdfVaultPath?: string;
   formattedTranscription?: string;
+  /** Emit one ![[note#page=N]] embed per page instead of image files. */
+  sourcePageEmbeds?: boolean;
   usesCustomDocumentInstructions?: boolean;
   pages: readonly ExportedPage[];
 }
@@ -34,6 +36,7 @@ export const buildExportMarkdown = ({
   exportedAt,
   pdfVaultPath,
   formattedTranscription,
+  sourcePageEmbeds,
   usesCustomDocumentInstructions,
   pages,
 }: ExportMarkdownInput): string => {
@@ -53,6 +56,11 @@ export const buildExportMarkdown = ({
       formattedTranscription.trimEnd() || "*Transcription failed.*",
       "",
     );
+    if (sourcePageEmbeds) {
+      for (const page of pages) {
+        lines.push(`![[${sourceNotePath}#page=${page.pageNumber}]]`, "");
+      }
+    }
     const devicePages = pages.filter((page) =>
       page.deviceRecognitionText?.trim(),
     );

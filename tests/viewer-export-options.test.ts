@@ -29,6 +29,24 @@ describe("viewer export format availability", () => {
     ).not.toContain("formatted-markdown-pdf");
   });
 
+  it("offers the page-embed format only when transcription can run", () => {
+    expect(availableExportFormats(availability())).toContain(
+      "formatted-markdown-pages",
+    );
+    expect(
+      availableExportFormats(availability({ enabled: false })),
+    ).not.toContain("formatted-markdown-pages");
+  });
+
+  it("defaults a first-time export to page embeds only when transcription can run", () => {
+    expect(coerceAvailableExportFormat(null, availability())).toBe(
+      "formatted-markdown-pages",
+    );
+    expect(
+      coerceAvailableExportFormat(null, availability({ enabled: false })),
+    ).toBe("markdown-images");
+  });
+
   it("coerces a stale formatted default when transcription is unavailable", () => {
     expect(
       coerceAvailableExportFormat(

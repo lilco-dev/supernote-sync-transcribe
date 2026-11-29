@@ -2291,8 +2291,13 @@ class ExportSheetModal extends Modal {
       defaults.format,
       transcriptionAvailability,
     );
+    this.useOcr = transcriptionAvailability.enabled && this.format !== "images";
     this.destination = defaults.destination;
-    this.filename = defaultExportFilename(defaults.noteFileName, selectedPages);
+    this.filename = defaultExportFilename(
+      defaults.noteFileName,
+      selectedPages,
+      defaults.pageCount,
+    );
     this.transcriptionEngine = transcriptionAvailability.engine;
     this.transcriptionModel = transcriptionAvailability.model;
   }

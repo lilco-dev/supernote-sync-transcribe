@@ -228,8 +228,8 @@ export interface PairDisablePreview {
 
 export const DEFAULT_SETTINGS: SupernoteSyncSettings = {
   cloudRegion: "international",
-  targetFolder: "supernote",
-  exportFolder: "Supernote exports",
+  targetFolder: "Supernote/sync",
+  exportFolder: "Supernote/export",
   pushFolder: "Document/Obsidian",
   autoSyncMinutes: 0,
   watchHooks: [],
@@ -456,7 +456,7 @@ export default class SupernoteSyncPlugin extends Plugin {
             (_, index) => index + 1,
           ),
           useOcr: false,
-          format: defaults.format,
+          format: defaults.format ?? "markdown-images",
           filename: entry.fileName.replace(/\.note$/i, ""),
           destination: defaults.destination,
           overwrite: true,
