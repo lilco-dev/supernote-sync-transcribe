@@ -9,6 +9,7 @@ import {
 import type SupernoteSyncPlugin from "./main";
 import { DEFAULT_SETTINGS } from "./main";
 import { sortAutomationList } from "./settings-ux/automation-draft";
+import type { AutoTranscribeMode } from "./sync/auto-transcribe";
 import type { WatchHookDefinition } from "./sync/watch-hooks";
 import { automationEditorView } from "./ui/automation-editor";
 import { confirmStopMirroring } from "./ui/folder-picker-modal";
@@ -18,6 +19,7 @@ import {
   SettingsFlowModal,
   type SettingsFlowView,
 } from "./ui/settings-flow-modal";
+import { VaultFolderPickerModal } from "./ui/vault-folder-picker-modal";
 import {
   renderAccountSection,
   renderMirrorRow,
@@ -330,6 +332,77 @@ export class SupernoteSyncSettingTab extends PluginSettingTab {
             .onClick(() => this.open(transcriptionEditorView(this.syncPlugin))),
         ),
     );
+
+    const mode = this.syncPlugin.settings.autoTranscribe;
+    group.addSetting((setting) =>
+      setting
+        .setName("Automatically transcribe after syncing")
+        .setDesc(
+          "Export changed notebooks with the configured engine after each sync.",
+        )
+        .addDropdown((dropdown) =>
+          dropdown
+            .addOption("off", "Off")
+            .addOption("all", "For all notes")
+            .addOption("selected", "For selected folders")
+            .setValue(mode)
+            .onChange(async (value) => {
+              await this.syncPlugin.updateSettings({
+                autoTranscribe: value as AutoTranscribeMode,
+              });
+              this.display();
+            }),
+        ),
+    );
+    if (mode !== "selected") {
+      return;
+    }
+    const folders = this.syncPlugin.settings.autoTranscribeFolders;
+    group.addSetting((setting) =>
+      setting
+        .setName("Folders to transcribe")
+        .setDesc(
+          folders.length === 0
+            ? "No folders selected — nothing transcribes automatically."
+            : "Mirror folders whose changed notebooks transcribe after each sync.",
+        )
+        .addButton((button) =>
+          button.setButtonText("Add folder").onClick(() => {
+            new VaultFolderPickerModal(
+              this.app,
+              "",
+              (path) => {
+                void this.syncPlugin
+                  .updateSettings({
+                    autoTranscribeFolders: folders.includes(path)
+                      ? folders
+                      : [...folders, path],
+                  })
+                  .then(() => this.display());
+              },
+              { includeRoot: false, placeholder: "Choose a mirror folder" },
+            ).open();
+          }),
+        ),
+    );
+    for (const folder of folders) {
+      group.addSetting((setting) => {
+        setting.settingEl.addClass("supernote-sync-compact-row");
+        setting.setName(folder).addButton((button) =>
+          button
+            .setIcon("trash-2")
+            .setTooltip("Stop transcribing this folder")
+            .onClick(async () => {
+              await this.syncPlugin.updateSettings({
+                autoTranscribeFolders: folders.filter(
+                  (candidate) => candidate !== folder,
+                ),
+              });
+              this.display();
+            }),
+        );
+      });
+    }
   }
 
   private renderAutomations(container: HTMLElement): void {

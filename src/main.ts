@@ -123,6 +123,10 @@ import {
   SyncService,
 } from "./sync/sync-service";
 import {
+  selectAutoTranscribePaths,
+  type AutoTranscribeMode,
+} from "./sync/auto-transcribe";
+import {
   automationResultNotice,
   createWatchHook,
   normalizeWatchHooks,
@@ -195,6 +199,11 @@ export interface SupernoteSyncSettings {
   attachmentFolder: string;
   pushFolder: string;
   autoSyncMinutes: number;
+  /** Transcribe mirrored notebooks automatically after each sync. */
+  autoTranscribe: AutoTranscribeMode;
+  /** Mirror folders whose notebooks auto-transcribe when autoTranscribe is
+   * "selected". */
+  autoTranscribeFolders: string[];
   watchHooks: WatchHookDefinition[];
   transcriptionEngine: TranscriptionEngine;
   transcriptionClaudeModel: string;
@@ -236,6 +245,8 @@ export const DEFAULT_SETTINGS: SupernoteSyncSettings = {
   attachmentFolder: "Supernote/attachments",
   pushFolder: "Document/Obsidian",
   autoSyncMinutes: 0,
+  autoTranscribe: "off",
+  autoTranscribeFolders: [],
   watchHooks: [],
   transcriptionEngine: "api",
   transcriptionClaudeModel: "",
@@ -354,6 +365,7 @@ export default class SupernoteSyncPlugin extends Plugin {
   private mirrorMoveInProgress = false;
   private watchHooksInProgress = false;
   private watchHooksRerunRequested = false;
+  private autoTranscribeInProgress = false;
   private registeredWatchCommands: string[] = [];
   private lastAutoSyncAttempt = 0;
   private workspaceLayoutReady = false;
@@ -538,6 +550,9 @@ export default class SupernoteSyncPlugin extends Plugin {
     if (this.watchHooksInProgress) {
       return "Wait for the current Automation run to finish.";
     }
+    if (this.autoTranscribeInProgress) {
+      return "Wait for automatic transcription to finish.";
+    }
     if (this.mirrorMoveInProgress) {
       return "Wait for the current Mirror move to finish.";
     }
@@ -590,10 +605,21 @@ export default class SupernoteSyncPlugin extends Plugin {
         exportFolder:
           storedSettings?.exportFolder ?? DEFAULT_SETTINGS.exportFolder,
         attachmentFolder:
-          storedSettings?.attachmentFolder ??
-          DEFAULT_SETTINGS.attachmentFolder,
+          storedSettings?.attachmentFolder ?? DEFAULT_SETTINGS.attachmentFolder,
         pushFolder: storedSettings?.pushFolder ?? DEFAULT_SETTINGS.pushFolder,
         autoSyncMinutes: this.instanceState.autoSyncMinutes,
+        autoTranscribe:
+          storedSettings?.autoTranscribe === "all" ||
+          storedSettings?.autoTranscribe === "selected"
+            ? storedSettings.autoTranscribe
+            : DEFAULT_SETTINGS.autoTranscribe,
+        autoTranscribeFolders: Array.isArray(
+          storedSettings?.autoTranscribeFolders,
+        )
+          ? storedSettings.autoTranscribeFolders.filter(
+              (folder): folder is string => typeof folder === "string",
+            )
+          : [],
         watchHooks: normalizeWatchHooks(storedSettings?.watchHooks),
         transcriptionEngine:
           storedSettings?.transcriptionEngine === "claude" ||
@@ -1954,6 +1980,10 @@ export default class SupernoteSyncPlugin extends Plugin {
       new Notice("A Supernote sync is already running.");
       return false;
     }
+    if (this.autoTranscribeInProgress) {
+      new Notice("Wait for automatic transcription to finish.");
+      return false;
+    }
     if (this.mirrorMoveInProgress) {
       new Notice("Wait for the current Mirror move to finish.");
       return false;
@@ -2340,12 +2370,13 @@ export default class SupernoteSyncPlugin extends Plugin {
         settledTrackedBytes: diagnosticSettledBytes,
         failureCategory: diagnosticFailureCategory,
       });
-      if (
-        completed &&
-        runAutomations &&
-        this.instanceState.runAutomationsOnThisDevice
-      ) {
-        void this.runConfiguredWatchHooks();
+      if (completed && runAutomations) {
+        void (async () => {
+          await this.autoTranscribeAfterSync();
+          if (this.instanceState.runAutomationsOnThisDevice) {
+            await this.runConfiguredWatchHooks();
+          }
+        })();
       }
     }
   }
@@ -2831,6 +2862,95 @@ export default class SupernoteSyncPlugin extends Plugin {
       if (rerun) {
         void this.runConfiguredWatchHooks();
       }
+    }
+  }
+
+  // Automatic transcription after a successful sync: every mirrored
+  // notebook in scope (all of them, or those under the selected folders)
+  // whose cloud md5 changed since its last automatic transcription is
+  // re-exported through the normal export flow with the default "Export
+  // whole note" output — formatted markdown plus page embeds in the note's
+  // default export folder — using the configured transcription engine. The
+  // md5 is recorded per notebook on success so the next sync skips
+  // unchanged notebooks.
+  private async autoTranscribeAfterSync(): Promise<void> {
+    const mode = this.data.settings.autoTranscribe;
+    if (mode === "off" || this.autoTranscribeInProgress) {
+      return;
+    }
+    if (Platform.isDesktopApp) {
+      const engine = this.transcriptionSelection().engine;
+      if (engine === "claude" || engine === "codex") {
+        await this.resolveAgentBinary(engine);
+      }
+    }
+    if (!this.createOcrService(this.transcriptionSelection())) {
+      new Notice(
+        "Automatic transcription needs a configured transcription engine.",
+        12_000,
+      );
+      return;
+    }
+    this.autoTranscribeInProgress = true;
+    try {
+      const manifestPath = this.createSyncService().manifestPath;
+      const manifest = await loadManifest(this.vaultStore, manifestPath);
+      const targets = selectAutoTranscribePaths(
+        Object.values(manifest.files),
+        mode,
+        this.data.settings.autoTranscribeFolders,
+      );
+      for (const vaultPath of targets) {
+        const entry = Object.values(manifest.files).find(
+          (candidate) => candidate.vaultPath === vaultPath,
+        );
+        if (!entry?.pageCount) {
+          continue;
+        }
+        try {
+          const result = await this.exportLocalPages(vaultPath, {
+            selectedPages: Array.from(
+              { length: entry.pageCount },
+              (_, index) => index + 1,
+            ),
+            useOcr: true,
+            format: "formatted-markdown-pages",
+            filename: entry.fileName.replace(/\.note$/i, ""),
+            destination: exportDirForNote(
+              this.data.settings.targetFolder,
+              this.data.settings.exportFolder,
+              vaultPath,
+            ),
+            overwrite: true,
+          });
+          if (!result || result.transcriptionFailures.length > 0) {
+            new Notice(
+              `Automatic transcription failed for ${entry.fileName}: ${
+                result?.transcriptionErrors[0] ?? "the export did not finish"
+              }`,
+              12_000,
+            );
+            continue;
+          }
+          const transaction = await SyncManifestTransaction.open(
+            this.vaultStore,
+            manifestPath,
+          );
+          await transaction.run(async (latest) => {
+            const current = latest.files[entry.remoteId];
+            if (current) {
+              current.autoTranscribedMd5 = current.md5;
+            }
+          });
+        } catch (error) {
+          new Notice(
+            `Automatic transcription failed for ${entry.fileName}: ${errorMessage(error)}`,
+            12_000,
+          );
+        }
+      }
+    } finally {
+      this.autoTranscribeInProgress = false;
     }
   }
 

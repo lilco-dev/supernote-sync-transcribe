@@ -16,6 +16,8 @@ const settings = (
   attachmentFolder: "Supernote/attachments",
   pushFolder: "Document/Obsidian",
   autoSyncMinutes: 0,
+  autoTranscribe: "off",
+  autoTranscribeFolders: [],
   watchHooks: [],
   transcriptionEngine: "api",
   transcriptionClaudeModel: "",

@@ -31,6 +31,9 @@ export interface SyncManifestFile {
   syncedAt: string;
   pageCount?: number;
   lastExport?: LastExport;
+  /** Cloud md5 recorded at this notebook's last automatic transcription;
+   * automatic transcription re-exports only when the current md5 differs. */
+  autoTranscribedMd5?: string;
   watchHooks?: Record<string, WatchHookState>;
 }
 

@@ -430,6 +430,7 @@ describe("SyncService mirror", () => {
       destination: "Journal",
       format: "markdown-images",
     };
+    manifest.files["42"]!.autoTranscribedMd5 = descriptor.md5;
     manifest.files["42"]!.transcriptionCache = {
       pages: {
         "3": {
@@ -463,6 +464,7 @@ describe("SyncService mirror", () => {
     };
     expect(updated.files["42"]).toMatchObject({
       md5: "changed-md5",
+      autoTranscribedMd5: descriptor.md5,
       lastExport: {
         destination: "Journal",
         format: "markdown-images",

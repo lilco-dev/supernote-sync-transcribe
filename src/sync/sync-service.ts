@@ -313,6 +313,9 @@ export class SyncService {
       syncedAt: this.now().toISOString(),
       ...(pageCount !== undefined ? { pageCount } : {}),
       ...(existing?.lastExport ? { lastExport: existing.lastExport } : {}),
+      ...(existing?.autoTranscribedMd5
+        ? { autoTranscribedMd5: existing.autoTranscribedMd5 }
+        : {}),
       ...(existing?.watchHooks ? { watchHooks: existing.watchHooks } : {}),
     };
 
