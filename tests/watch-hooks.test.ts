@@ -4,6 +4,7 @@ import type {
   NotebookDescriptor,
   NotebookSessionProvider,
 } from "../src/note/notebook-service";
+import type { OcrPort } from "../src/ocr/types";
 import {
   createDesktopBatch,
   runDesktopCommand,
@@ -87,7 +88,9 @@ const hook = (
 ): WatchHookDefinition => ({
   id: "scratch-hook",
   name: "Scratch",
+  sourceScope: "note",
   sourceNote,
+  sourceFolder: "",
   format: "images",
   action: "command",
   command: "dispatch {{folder}} --note {{note}}",
@@ -651,5 +654,187 @@ describe("desktop watch hook runtime", () => {
     await expect(
       readFile(`${batch.folderPath}/page-01.md`, "utf8"),
     ).rejects.toMatchObject({ code: "ENOENT" });
+  });
+});
+
+describe("WatchHookService folder scope and transcription", () => {
+  const notes = {
+    alpha: "supernote/Note/Alpha.note",
+    beta: "supernote/Note/Beta.note",
+    gamma: "supernote/Other/Gamma.note",
+  };
+
+  const multiManifest = () => ({
+    version: 1,
+    files: Object.fromEntries(
+      Object.entries(notes).map(([id, vaultPath]) => [
+        id,
+        {
+          remoteId: id,
+          directoryId: "dir",
+          fileName: vaultPath.split("/").pop()!,
+          remotePath: `/${vaultPath}`,
+          md5: `${id}-md5`,
+          updateTime: 1,
+          vaultPath,
+          syncedAt: "2026-07-25T00:00:00.000Z",
+          pageCount: 2,
+        },
+      ]),
+    ),
+  });
+
+  const ocrReturning = (
+    text: (note: string, page: number) => string,
+  ): OcrPort => ({
+    prepare: async (request) => ({
+      remainingPageNumbers: [],
+      transcribe: async () => {
+        const pageText = new Map<number, string>();
+        for (const pageNumber of request.pages.pageNumbers) {
+          await request.pages.render(pageNumber);
+          pageText.set(pageNumber, text(request.note, pageNumber));
+        }
+        return { pageText, documentText: null, failedPages: [], errors: [] };
+      },
+    }),
+  });
+
+  const scopeSetup = (ocr?: OcrPort) => {
+    const vault = new MemoryVault();
+    for (const path of Object.values(notes)) {
+      vault.binary.set(path, new Uint8Array([1]));
+    }
+    vault.text.set(
+      "supernote/.sync-manifest.json",
+      JSON.stringify(multiManifest()),
+    );
+    const notebooks: NotebookSessionProvider = {
+      open: vi.fn(async ({ path, revision }) => ({
+        descriptor: {
+          path,
+          revision,
+          pageCount: 2,
+          devicePage: null,
+          pages: [1, 2].map((pageNumber) => ({
+            pageNumber,
+            fingerprint: `${path}-p${pageNumber}`,
+            recognitionText: null,
+            recognitionSpans: [],
+          })),
+          textBoxes: [],
+        },
+        retain: vi.fn(),
+        bitmap: vi.fn(),
+        thumbnailBitmap: vi.fn(),
+        renderPng: vi.fn(async (pageNumber: number) => ({
+          png: new Uint8Array([pageNumber]),
+          width: 100,
+          height: 100,
+        })),
+        updateView: vi.fn(),
+        close: vi.fn(),
+      })),
+    };
+    const service = new WatchHookService({
+      vault,
+      notebooks,
+      targetFolder: "supernote",
+      isDesktop: true,
+      absoluteVaultPath: (path) => `/vault/${path}`,
+      batchName: () => "batch-1",
+      ...(ocr ? { ocr } : {}),
+    });
+    return { vault, notebooks, service };
+  };
+
+  it("transcribes every notebook under a folder-scope source", async () => {
+    const ocr = ocrReturning((note, page) => `${note}#${page}`);
+    const { service, vault } = scopeSetup(ocr);
+
+    const result = await service.run(
+      hook({
+        sourceScope: "folder",
+        sourceFolder: "supernote/Note",
+        action: "transcribe",
+        keepFolder: "Transcripts",
+      }),
+    );
+
+    expect(result.status).toBe("delivered");
+    expect(vault.text.get("Transcripts/Note/Alpha.md")).toBe(
+      "supernote/Note/Alpha.note#1\n\nsupernote/Note/Alpha.note#2\n",
+    );
+    expect(vault.text.get("Transcripts/Note/Beta.md")).toBe(
+      "supernote/Note/Beta.note#1\n\nsupernote/Note/Beta.note#2\n",
+    );
+    expect(vault.text.has("Transcripts/Other/Gamma.md")).toBe(false);
+  });
+
+  it("treats an empty source folder as the whole mirror", async () => {
+    const ocr = ocrReturning(() => "x");
+    const { service, vault } = scopeSetup(ocr);
+
+    await service.run(
+      hook({
+        sourceScope: "folder",
+        sourceFolder: "",
+        action: "transcribe",
+        keepFolder: "T",
+      }),
+    );
+
+    expect(vault.text.has("T/Note/Alpha.md")).toBe(true);
+    expect(vault.text.has("T/Note/Beta.md")).toBe(true);
+    expect(vault.text.has("T/Other/Gamma.md")).toBe(true);
+  });
+
+  it("commits transcription state so unchanged notebooks are skipped", async () => {
+    const ocr = ocrReturning(() => "x");
+    const { service } = scopeSetup(ocr);
+    const config = hook({
+      sourceScope: "note",
+      sourceNote: notes.alpha,
+      action: "transcribe",
+      keepFolder: "T",
+    });
+
+    await expect(service.run(config)).resolves.toMatchObject({
+      status: "delivered",
+    });
+    await expect(service.run(config)).resolves.toMatchObject({
+      status: "unchanged",
+    });
+  });
+
+  it("fails a transcribe automation without a keep folder", async () => {
+    const ocr = ocrReturning(() => "x");
+    const { service } = scopeSetup(ocr);
+
+    await expect(
+      service.run(
+        hook({
+          sourceScope: "note",
+          sourceNote: notes.alpha,
+          action: "transcribe",
+          keepFolder: "",
+        }),
+      ),
+    ).resolves.toMatchObject({ status: "failed" });
+  });
+
+  it("fails a transcribe automation when no engine is configured", async () => {
+    const { service } = scopeSetup();
+
+    await expect(
+      service.run(
+        hook({
+          sourceScope: "note",
+          sourceNote: notes.alpha,
+          action: "transcribe",
+          keepFolder: "T",
+        }),
+      ),
+    ).resolves.toMatchObject({ status: "failed" });
   });
 });

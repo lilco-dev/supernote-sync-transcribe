@@ -60,51 +60,87 @@ export const automationEditorView = (
             .onChange((value) => update(host, { name: value })),
         );
 
-      const mirroredNotes = plugin.getMirroredNotePaths();
       new Setting(container)
-        .setName("Source notebook")
-        .setDesc(errors.sourceNote ?? "Choose a mirrored Supernote notebook.")
-        .addDropdown((dropdown) => {
-          if (draft.sourceNote && !mirroredNotes.includes(draft.sourceNote)) {
-            dropdown.addOption(
-              draft.sourceNote,
-              `${draft.sourceNote} (missing)`,
-            );
-          }
-          if (mirroredNotes.length === 0 && !draft.sourceNote) {
-            dropdown.addOption("", "No mirrored notebooks");
-          }
-          for (const path of mirroredNotes) {
-            dropdown.addOption(path, path);
-          }
+        .setName("Source")
+        .setDesc(
+          "Apply this Automation to one notebook or to every notebook in a folder.",
+        )
+        .addDropdown((dropdown) =>
           dropdown
-            .setValue(draft.sourceNote)
-            .setDisabled(mirroredNotes.length === 0)
-            .onChange((value) => update(host, { sourceNote: value }));
-        });
-
-      new Setting(container).setName("Batch").setHeading();
-      if (draft.action === "command") {
-        new Setting(container)
-          .setName("Format")
-          .setDesc(
-            "Images contain page PNGs. Markdown uses existing device recognition.",
-          )
-          .addDropdown((dropdown) =>
-            dropdown
-              .addOption("images", "Images")
-              .addOption("markdown", "Markdown")
-              .setValue(draft.format)
-              .onChange((value) =>
-                update(host, {
-                  format: value === "markdown" ? "markdown" : "images",
-                }),
+            .addOption("note", "This notebook")
+            .addOption("folder", "Every notebook in a folder")
+            .setValue(draft.sourceScope)
+            .onChange((value) =>
+              update(
+                host,
+                { sourceScope: value === "folder" ? "folder" : "note" },
+                true,
               ),
+            ),
+        );
+
+      if (draft.sourceScope === "folder") {
+        new Setting(container)
+          .setName("Source folder")
+          .setDesc(
+            errors.sourceFolder ??
+              "Mirror folder to watch. Leave empty for the whole Mirror.",
+          )
+          .addText((text) =>
+            text
+              .setPlaceholder("supernote")
+              .setValue(draft.sourceFolder)
+              .onChange((value) => update(host, { sourceFolder: value })),
           );
       } else {
+        const mirroredNotes = plugin.getMirroredNotePaths();
         new Setting(container)
-          .setName("Page images")
-          .setDesc("Agent actions receive native-resolution page images.");
+          .setName("Source notebook")
+          .setDesc(errors.sourceNote ?? "Choose a mirrored Supernote notebook.")
+          .addDropdown((dropdown) => {
+            if (draft.sourceNote && !mirroredNotes.includes(draft.sourceNote)) {
+              dropdown.addOption(
+                draft.sourceNote,
+                `${draft.sourceNote} (missing)`,
+              );
+            }
+            if (mirroredNotes.length === 0 && !draft.sourceNote) {
+              dropdown.addOption("", "No mirrored notebooks");
+            }
+            for (const path of mirroredNotes) {
+              dropdown.addOption(path, path);
+            }
+            dropdown
+              .setValue(draft.sourceNote)
+              .setDisabled(mirroredNotes.length === 0)
+              .onChange((value) => update(host, { sourceNote: value }));
+          });
+      }
+
+      if (draft.action !== "transcribe") {
+        new Setting(container).setName("Batch").setHeading();
+        if (draft.action === "command") {
+          new Setting(container)
+            .setName("Format")
+            .setDesc(
+              "Images contain page PNGs. Markdown uses existing device recognition.",
+            )
+            .addDropdown((dropdown) =>
+              dropdown
+                .addOption("images", "Images")
+                .addOption("markdown", "Markdown")
+                .setValue(draft.format)
+                .onChange((value) =>
+                  update(host, {
+                    format: value === "markdown" ? "markdown" : "images",
+                  }),
+                ),
+            );
+        } else {
+          new Setting(container)
+            .setName("Page images")
+            .setDesc("Agent actions receive native-resolution page images.");
+        }
       }
 
       new Setting(container).setName("Action").setHeading();
@@ -114,6 +150,7 @@ export const automationEditorView = (
         .addDropdown((dropdown) =>
           dropdown
             .addOption("command", "Custom command")
+            .addOption("transcribe", "Transcribe (OCR)")
             .addOption("claude", "Claude Code")
             .addOption("codex", "Codex CLI")
             .setValue(draft.action)
@@ -122,7 +159,11 @@ export const automationEditorView = (
                 host,
                 {
                   action:
-                    value === "claude" || value === "codex" ? value : "command",
+                    value === "claude" ||
+                    value === "codex" ||
+                    value === "transcribe"
+                      ? value
+                      : "command",
                 },
                 true,
               ),
@@ -141,6 +182,13 @@ export const automationEditorView = (
               .setPlaceholder('/absolute/path/to/tool "{{folder}}" "{{note}}"')
               .setValue(draft.command)
               .onChange((value) => update(host, { command: value })),
+          );
+      } else if (draft.action === "transcribe") {
+        new Setting(container)
+          .setName("Transcription")
+          .setDesc(
+            errors.action ??
+              "Uses the transcription engine from Settings. Each changed notebook's pages are transcribed and written to the keep folder below, mirroring its path in the Mirror.",
           );
       } else {
         new Setting(container)

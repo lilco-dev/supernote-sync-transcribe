@@ -80,7 +80,6 @@ import {
 import { SupernoteSyncSettingTab } from "./settings";
 import { AutomationAgentService } from "./sync/automation-agent";
 import { ChecksumService } from "./sync/checksum-service";
-import ChecksumWorker from "./sync/checksum.worker.ts?worker&inline";
 import {
   loadManifest,
   saveManifest,
@@ -879,6 +878,9 @@ export default class SupernoteSyncPlugin extends Plugin {
       hook.action !== "command" &&
       !this.isAutomationActionAvailable(hook.action)
     ) {
+      if (hook.action === "transcribe") {
+        return "Configure a transcription engine in Settings to use this Automation.";
+      }
       const label = hook.action === "claude" ? "Claude Code" : "Codex CLI";
       const status = this.agentBinaryStatus(hook.action);
       return status.state === "unknown"
@@ -920,10 +922,15 @@ export default class SupernoteSyncPlugin extends Plugin {
   }
 
   isAutomationActionAvailable(action: WatchHookDefinition["action"]): boolean {
+    if (action === "command") {
+      return true;
+    }
+    if (action === "transcribe") {
+      return this.createOcrService(this.transcriptionSelection()) !== undefined;
+    }
     return (
-      action === "command" ||
-      (Platform.isDesktopApp &&
-        this.agentBinaryStatus(action).state === "available")
+      Platform.isDesktopApp &&
+      this.agentBinaryStatus(action).state === "available"
     );
   }
 
@@ -2515,6 +2522,7 @@ export default class SupernoteSyncPlugin extends Plugin {
       targetFolder: this.data.settings.targetFolder,
       isDesktop: Platform.isDesktopApp,
       runs: this.runs,
+      ocr: this.createOcrService(this.transcriptionSelection()),
       ...(Platform.isDesktopApp
         ? {
             createTempBatch: () => createDesktopBatch("supernote-automation-"),
@@ -2912,11 +2920,6 @@ export default class SupernoteSyncPlugin extends Plugin {
       maxConcurrentRenders: Platform.isMobile ? 1 : 2,
     });
     return this.notebookService;
-  }
-
-  private getChecksumService(): ChecksumService {
-    this.checksumService ??= new ChecksumService(() => new ChecksumWorker());
-    return this.checksumService;
   }
 
   private loadPdfExporter(): Promise<PdfExporter> {

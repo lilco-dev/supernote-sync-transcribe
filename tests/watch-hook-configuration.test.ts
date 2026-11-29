@@ -13,7 +13,9 @@ const hook = (
 ): WatchHookDefinition => ({
   id: "journal",
   name: "Journal dispatch",
+  sourceScope: "note",
   sourceNote: "supernote/Note/Journal.note",
+  sourceFolder: "",
   format: "images",
   action: "command",
   command: "dispatch {{folder}}",

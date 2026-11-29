@@ -26,7 +26,9 @@ const manifest = (): SyncManifest => ({
 const automation = (): WatchHookDefinition => ({
   id: "daily",
   name: "Daily dispatch",
+  sourceScope: "note",
   sourceNote: "supernote/Note/Journal.note",
+  sourceFolder: "",
   format: "images",
   action: "command",
   command: "dispatch {{folder}}",

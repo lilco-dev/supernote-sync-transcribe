@@ -31,7 +31,9 @@ export const createWatchHook = (
 ): WatchHookDefinition => ({
   id,
   name: `Automation ${hooks.length + 1}`,
+  sourceScope: "note",
   sourceNote,
+  sourceFolder: "",
   format: "images",
   action: "command",
   command: "",
@@ -64,7 +66,9 @@ export const normalizeWatchHooks = (value: unknown): WatchHookDefinition[] => {
       return [];
     }
     const action =
-      hook.action === "claude" || hook.action === "codex"
+      hook.action === "claude" ||
+      hook.action === "codex" ||
+      hook.action === "transcribe"
         ? hook.action
         : "command";
     const codexSandbox =
@@ -76,7 +80,9 @@ export const normalizeWatchHooks = (value: unknown): WatchHookDefinition[] => {
       {
         id,
         name: stringField(hook, "name"),
+        sourceScope: hook.sourceScope === "folder" ? "folder" : "note",
         sourceNote: stringField(hook, "sourceNote"),
+        sourceFolder: stringField(hook, "sourceFolder"),
         format:
           action === "command" && hook.format === "markdown"
             ? "markdown"

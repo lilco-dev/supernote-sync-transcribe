@@ -8,6 +8,7 @@ import { normalizeOptionalRelativePath } from "../shared/path";
 export interface AutomationDraftErrors {
   name?: string;
   sourceNote?: string;
+  sourceFolder?: string;
   action?: string;
   keepFolder?: string;
 }
@@ -30,7 +31,13 @@ export const automationDraftErrors = (
   ) {
     errors.name = "Another Automation already uses this name.";
   }
-  if (!draft.sourceNote.trim()) {
+  if (draft.sourceScope === "folder") {
+    try {
+      normalizeOptionalRelativePath(draft.sourceFolder);
+    } catch {
+      errors.sourceFolder = "Choose a folder inside the Mirror.";
+    }
+  } else if (!draft.sourceNote.trim()) {
     errors.sourceNote = "Choose a source notebook.";
   } else {
     try {
@@ -62,7 +69,15 @@ const normalizeAutomationDraft = (
   return {
     ...draft,
     name: draft.name.trim(),
-    sourceNote: normalizeOptionalRelativePath(draft.sourceNote),
+    sourceScope: draft.sourceScope,
+    sourceNote:
+      draft.sourceScope === "folder"
+        ? ""
+        : normalizeOptionalRelativePath(draft.sourceNote),
+    sourceFolder:
+      draft.sourceScope === "folder"
+        ? normalizeOptionalRelativePath(draft.sourceFolder)
+        : "",
     format: action === "command" ? draft.format : "images",
     action,
     command: action === "command" ? draft.command.trim() : "",
