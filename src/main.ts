@@ -78,9 +78,9 @@ import {
   vaultSafeName,
 } from "./shared/path";
 import { SupernoteSyncSettingTab } from "./settings";
+import { SupernoteSyncView, SYNC_VIEW_TYPE } from "./ui/sync-view";
 import { AutomationAgentService } from "./sync/automation-agent";
 import { ChecksumService } from "./sync/checksum-service";
-import ChecksumWorker from "./sync/checksum.worker.ts?worker&inline";
 import {
   loadManifest,
   saveManifest,
@@ -381,6 +381,114 @@ export default class SupernoteSyncPlugin extends Plugin {
     return this.syncInProgress;
   }
 
+  // The label of the currently-running sync run (e.g. "Updating Mirror"),
+  // for the sync sidebar's live status line; null when idle.
+  get activeSyncRunLabel(): string | null {
+    const active = this.runs
+      .records()
+      .filter((run) => run.status === "running" && run.kind === "sync");
+    return active[0]?.label ?? null;
+  }
+
+  // The sync sidebar re-renders on run-registry signals (start/label/finish)
+  // for live labels — but syncInProgress flips in a finally AFTER the last
+  // run signal, so the flag needs its own notification or the sidebar's
+  // final render still sees "running" and sticks on "Syncing…".
+  onRunsChanged(listener: () => void): () => void {
+    return this.runs.subscribe(listener);
+  }
+
+  // Vault paths of notes recent syncs downloaded (newest first, deduped,
+  // capped) — rendered by the sync sidebar's "recently changed" list so
+  // it's obvious what a sync brought in and what's ready to export.
+  recentlyChanged: { path: string; at: number }[] = [];
+
+  private recordRecentlyChanged(paths: string[]): void {
+    if (paths.length === 0) return;
+    const at = Date.now();
+    const fresh = paths.map((path) => ({ path, at }));
+    const freshPaths = new Set(paths);
+    this.recentlyChanged = [
+      ...fresh,
+      ...this.recentlyChanged.filter((entry) => !freshPaths.has(entry.path)),
+    ].slice(0, 20);
+  }
+
+  // Bulk "Add selected to vault" from the sync sidebar: exports every
+  // selected recently-mirrored notebook, whole notebook, with each note's
+  // own last-used export defaults (format/destination), no transcription,
+  // overwriting previous exports instead of prompting per file. Per-note
+  // failures are logged and counted, not allowed to abort the batch.
+  async exportNotesToVault(paths: string[]): Promise<void> {
+    const manifest = await loadManifest(
+      this.vaultStore,
+      this.createSyncService().manifestPath,
+    );
+    let exported = 0;
+    const failed: string[] = [];
+    for (const path of paths) {
+      try {
+        const entry = Object.values(manifest.files).find(
+          (candidate) =>
+            candidate.vaultPath === path && candidate.pageCount !== undefined,
+        );
+        if (!entry?.pageCount) {
+          throw new Error("not a mirrored notebook");
+        }
+        const defaults = await this.getExportDefaults(path);
+        await this.exportLocalPages(path, {
+          selectedPages: Array.from(
+            { length: entry.pageCount },
+            (_, index) => index + 1,
+          ),
+          useOcr: false,
+          format: defaults.format,
+          filename: entry.fileName.replace(/\.note$/i, ""),
+          destination: defaults.destination,
+          overwrite: true,
+        });
+        exported++;
+      } catch (error) {
+        console.error(`Supernote: failed to export ${path}:`, error);
+        failed.push(path);
+      }
+    }
+    new Notice(
+      `Supernote: exported ${exported} notebook${exported === 1 ? "" : "s"} to the vault` +
+        (failed.length > 0 ? `, ${failed.length} failed (see console)` : ""),
+    );
+  }
+
+  private readonly syncStatusListeners = new Set<() => void>();
+
+  onSyncStatusChange(listener: () => void): () => void {
+    this.syncStatusListeners.add(listener);
+    return () => this.syncStatusListeners.delete(listener);
+  }
+
+  private setSyncInProgress(value: boolean): void {
+    this.syncInProgress = value;
+    for (const listener of this.syncStatusListeners) {
+      listener();
+    }
+  }
+
+  // Reveals the sync sidebar, opening a right-sidebar leaf for it first if
+  // none exists yet.
+  async activateSyncView(): Promise<void> {
+    const existing = this.app.workspace.getLeavesOfType(SYNC_VIEW_TYPE)[0];
+    if (existing) {
+      await this.app.workspace.revealLeaf(existing);
+      return;
+    }
+    const leaf = this.app.workspace.getRightLeaf(false);
+    if (!leaf) {
+      return;
+    }
+    await leaf.setViewState({ type: SYNC_VIEW_TYPE, active: true });
+    await this.app.workspace.revealLeaf(leaf);
+  }
+
   get isMirrorMoveRunning(): boolean {
     return this.mirrorMoveInProgress;
   }
@@ -575,6 +683,20 @@ export default class SupernoteSyncPlugin extends Plugin {
             this.getExportDefaults(rawNotePath),
         }),
     );
+    this.registerView(
+      SYNC_VIEW_TYPE,
+      (leaf) => new SupernoteSyncView(leaf, this),
+    );
+    this.addRibbonIcon("cloud", "Supernote sync", () => {
+      void this.activateSyncView();
+    });
+    this.addCommand({
+      id: "open-sync-sidebar",
+      name: "Open sync sidebar",
+      callback: () => {
+        void this.activateSyncView();
+      },
+    });
     try {
       this.registerExtensions(["note"], NOTE_VIEW_TYPE);
     } catch {
@@ -1556,7 +1678,7 @@ export default class SupernoteSyncPlugin extends Plugin {
       engine: "cloud",
       model: "mirror",
     });
-    this.syncInProgress = true;
+    this.setSyncInProgress(true);
     try {
       const transaction = await SyncManifestTransaction.open(
         this.vaultStore,
@@ -1636,7 +1758,7 @@ export default class SupernoteSyncPlugin extends Plugin {
       await this.reportError(error);
       throw error;
     } finally {
-      this.syncInProgress = false;
+      this.setSyncInProgress(false);
     }
   }
 
@@ -1733,7 +1855,7 @@ export default class SupernoteSyncPlugin extends Plugin {
       model: "upload",
     });
     activity.append("stdout", `Preparing ${file.path} for Supernote Cloud.\n`);
-    this.syncInProgress = true;
+    this.setSyncInProgress(true);
     try {
       activity.setLabel("Uploading to Supernote");
       const result = await new SendToSupernoteService({
@@ -1767,7 +1889,7 @@ export default class SupernoteSyncPlugin extends Plugin {
       await this.persistData(this.data).catch(() => undefined);
       await this.reportError(error);
     } finally {
-      this.syncInProgress = false;
+      this.setSyncInProgress(false);
     }
   }
 
@@ -1785,7 +1907,7 @@ export default class SupernoteSyncPlugin extends Plugin {
       return false;
     }
 
-    this.syncInProgress = true;
+    this.setSyncInProgress(true);
     const diagnosticOperation = await this.beginPerformanceOperation("sync");
     let diagnosticPeakBytes =
       this.notebookService?.snapshot().retainedBytes ?? 0;
@@ -1811,6 +1933,7 @@ export default class SupernoteSyncPlugin extends Plugin {
         this.vaultStore,
         manifestService.manifestPath,
       );
+      const mirroredVaultPaths: string[] = [];
       const run = async (
         manifest: SyncManifest,
       ): Promise<{
@@ -1931,6 +2054,7 @@ export default class SupernoteSyncPlugin extends Plugin {
             const result = await service.mirrorFile(input, manifest);
             if (result.status === "mirrored") {
               synced += 1;
+              mirroredVaultPaths.push(result.vaultPath);
               activity.append("stdout", `Downloaded ${input.remotePath}.\n`);
             } else if (result.status === "protected") {
               protectedFiles.push(input.remotePath);
@@ -2078,6 +2202,8 @@ export default class SupernoteSyncPlugin extends Plugin {
         missingCloudNotes,
       } = await transaction.run(run);
 
+      this.recordRecentlyChanged(mirroredVaultPaths);
+
       if (
         synced > 0 ||
         skipped > 0 ||
@@ -2148,7 +2274,7 @@ export default class SupernoteSyncPlugin extends Plugin {
       await this.reportError(error);
       return false;
     } finally {
-      this.syncInProgress = false;
+      this.setSyncInProgress(false);
       window.clearInterval(diagnosticSampler);
       const diagnosticSettledBytes =
         this.notebookService?.snapshot().retainedBytes ?? 0;
@@ -2189,7 +2315,7 @@ export default class SupernoteSyncPlugin extends Plugin {
       model: "download",
     });
     activity.append("stdout", `Downloading ${remotePath}.\n`);
-    this.syncInProgress = true;
+    this.setSyncInProgress(true);
     try {
       const result = await this.createSyncService().mirrorFile({
         file,
@@ -2226,7 +2352,7 @@ export default class SupernoteSyncPlugin extends Plugin {
       await this.reportError(error);
       throw error;
     } finally {
-      this.syncInProgress = false;
+      this.setSyncInProgress(false);
     }
   }
 
@@ -2266,6 +2392,9 @@ export default class SupernoteSyncPlugin extends Plugin {
       destination: string;
       customPrompt?: string;
       transcription?: TranscriptionSelection;
+      /** Pre-decided collision policy — skips the per-file overwrite prompt
+       *  (bulk exports). Undefined keeps the interactive prompt. */
+      overwrite?: boolean;
     },
     displayedSession?: NotebookSessionLease,
   ): Promise<PageExportResult | null> {
@@ -2275,7 +2404,7 @@ export default class SupernoteSyncPlugin extends Plugin {
     if (this.mirrorMoveInProgress) {
       throw new Error("A Mirror move is already running");
     }
-    this.syncInProgress = true;
+    this.setSyncInProgress(true);
     const diagnosticOperation = await this.beginPerformanceOperation("export");
     let diagnosticPeakBytes =
       this.notebookService?.snapshot().retainedBytes ?? 0;
@@ -2314,11 +2443,14 @@ export default class SupernoteSyncPlugin extends Plugin {
           overwrite,
         });
       try {
-        const result = await run(false);
+        const result = await run(options.overwrite ?? false);
         diagnosticOutcome = "succeeded";
         return result;
       } catch (error) {
-        if (!(error instanceof ExportCollisionError)) {
+        if (
+          !(error instanceof ExportCollisionError) ||
+          options.overwrite !== undefined
+        ) {
           throw error;
         }
         const overwrite = await confirmExportOverwrite(this.app, error.paths);
@@ -2334,7 +2466,7 @@ export default class SupernoteSyncPlugin extends Plugin {
       diagnosticFailureCategory = performanceFailureCategory(error);
       throw error;
     } finally {
-      this.syncInProgress = false;
+      this.setSyncInProgress(false);
       window.clearInterval(diagnosticSampler);
       const diagnosticSettledBytes =
         this.notebookService?.snapshot().retainedBytes ?? 0;
@@ -2411,7 +2543,7 @@ export default class SupernoteSyncPlugin extends Plugin {
       engine: "cloud",
       model: "pair",
     });
-    this.syncInProgress = true;
+    this.setSyncInProgress(true);
     try {
       const priorRemoteIds = new Set(
         Object.values(baseline.entries).map((entry) => entry.remoteId),
@@ -2471,7 +2603,7 @@ export default class SupernoteSyncPlugin extends Plugin {
       activity.finish("failed");
       throw error;
     } finally {
-      this.syncInProgress = false;
+      this.setSyncInProgress(false);
     }
   }
 
@@ -2912,11 +3044,6 @@ export default class SupernoteSyncPlugin extends Plugin {
       maxConcurrentRenders: Platform.isMobile ? 1 : 2,
     });
     return this.notebookService;
-  }
-
-  private getChecksumService(): ChecksumService {
-    this.checksumService ??= new ChecksumService(() => new ChecksumWorker());
-    return this.checksumService;
   }
 
   private loadPdfExporter(): Promise<PdfExporter> {
