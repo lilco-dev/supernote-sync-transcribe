@@ -213,7 +213,7 @@ export const automationEditorView = (
       }
 
       const sourceGroup = new SettingGroup(container);
-      sourceGroup.setHeading("Source and retention");
+      sourceGroup.setHeading("Source and output");
       sourceGroup.addSetting((setting) =>
         setting
           .setName("Source")
@@ -282,16 +282,17 @@ export const automationEditorView = (
         );
       }
 
+      const outputFolderDesc =
+        draft.action === "transcribe"
+          ? "Required. Each notebook's transcript is written here, mirroring its path in the Mirror."
+          : "Optional. Save the page files this automation produces here; leave blank to use a temporary folder that is cleaned up after each run.";
       sourceGroup.addSetting((setting) =>
         setting
-          .setName("Keep folder")
-          .setDesc(
-            errors.keepFolder ??
-              "Optional vault folder for saved batches. Blank removes successful temporary batches.",
-          )
+          .setName("Output folder")
+          .setDesc(errors.keepFolder ?? outputFolderDesc)
           .addText((text) =>
             text
-              .setPlaceholder("Automation batches")
+              .setPlaceholder("Automation output")
               .setValue(draft.keepFolder)
               .onChange((value) => update(host, { keepFolder: value })),
           ),

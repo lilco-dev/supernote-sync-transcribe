@@ -18,7 +18,7 @@ describe("Automation editor", () => {
     const name = editor.indexOf('.setName("Name")');
     const actionType = editor.indexOf('.setName("Action type")');
     const sourceScope = editor.indexOf('.setName("Source")');
-    const keepFolder = editor.indexOf('.setName("Keep folder")');
+    const keepFolder = editor.indexOf('.setName("Output folder")');
     expect(name).toBeGreaterThan(-1);
     expect(name).toBeLessThan(actionType);
     expect(actionType).toBeLessThan(sourceScope);
