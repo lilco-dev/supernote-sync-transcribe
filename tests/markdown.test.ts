@@ -17,6 +17,7 @@ describe("export Markdown", () => {
         pages: [
           {
             pageNumber: 3,
+            fingerprint: "fp-3",
             imageVaultPath: "Attachments/7 July 2026 p3.png",
             recognitionText: "Recognized handwriting",
             recognitionSource: "device",
@@ -29,6 +30,7 @@ describe("export Markdown", () => {
         "---",
         'supernote-note: "supernote/Note/Journal/2026/7 July 2026.note"',
         "supernote-pages: [3]",
+        'supernote-fingerprints: ["fp-3"]',
         "cssclasses: [supernote-generated-preview]",
         "---",
         "",
@@ -54,6 +56,7 @@ describe("export Markdown", () => {
       pages: [
         {
           pageNumber: 4,
+          fingerprint: "fp-4",
           imageVaultPath: null,
           recognitionText: "OCR text",
           recognitionSource: "ocr",
@@ -82,6 +85,7 @@ describe("export Markdown", () => {
       pages: [
         {
           pageNumber: 2,
+          fingerprint: "fp-2",
           imageVaultPath: null,
           recognitionText: "AI transcription",
           recognitionSource: "ocr",
@@ -107,6 +111,7 @@ describe("export Markdown", () => {
       pages: [
         {
           pageNumber: 1,
+          fingerprint: "fp-1",
           imageVaultPath: null,
           recognitionText: null,
           deviceRecognitionText: "Device one",
@@ -114,6 +119,7 @@ describe("export Markdown", () => {
         },
         {
           pageNumber: 2,
+          fingerprint: "fp-2",
           imageVaultPath: null,
           recognitionText: null,
           deviceRecognitionText: "Device two",
@@ -137,12 +143,14 @@ describe("export Markdown", () => {
       pages: [
         {
           pageNumber: 3,
+          fingerprint: "fp-3",
           imageVaultPath: null,
           recognitionText: "Page three text",
           textBoxes: [],
         },
         {
           pageNumber: 5,
+          fingerprint: "fp-5",
           imageVaultPath: null,
           recognitionText: "Page five text",
           textBoxes: [],
@@ -156,7 +164,9 @@ describe("export Markdown", () => {
         "",
         "![[supernote/Note/Journal/2026/7 July 2026.note#page=3]]",
         "",
+        "<!-- supernote:transcript -->",
         "Page three text",
+        "<!-- /supernote:transcript -->",
       ].join("\n"),
     );
     expect(markdown.indexOf("#page=3")).toBeLessThan(
@@ -175,6 +185,7 @@ describe("export Markdown", () => {
       pages: [
         {
           pageNumber: 3,
+          fingerprint: "fp-3",
           imageVaultPath: null,
           recognitionText: "Text",
           textBoxes: [],

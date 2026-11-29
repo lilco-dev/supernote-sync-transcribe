@@ -1,7 +1,13 @@
 import type { TextBox } from "../note/textboxes";
 
+/** Invisible markers delimiting a page's regenerable transcript; the merge
+ * on re-sync replaces only the text between them. */
+export const TRANSCRIPT_MARKER_OPEN = "<!-- supernote:transcript -->";
+export const TRANSCRIPT_MARKER_CLOSE = "<!-- /supernote:transcript -->";
+
 export interface ExportedPage {
   pageNumber: number;
+  fingerprint: string;
   imageVaultPath: string | null;
   recognitionText: string | null;
   recognitionSource?: "device" | "ocr";
@@ -43,6 +49,9 @@ export const buildExportMarkdown = ({
     "---",
     `supernote-note: ${JSON.stringify(sourceNotePath)}`,
     `supernote-pages: [${pages.map((page) => page.pageNumber).join(", ")}]`,
+    `supernote-fingerprints: [${pages
+      .map((page) => JSON.stringify(page.fingerprint))
+      .join(", ")}]`,
     "cssclasses: [supernote-generated-preview]",
     ...(usesCustomDocumentInstructions
       ? ["supernote-transcription: custom"]
@@ -90,7 +99,16 @@ export const buildExportMarkdown = ({
       lines.push(quoteMarkdown(box.text), "");
     }
     if (page.recognitionText?.trim()) {
-      lines.push(page.recognitionText.trimEnd(), "");
+      if (sourcePageEmbeds) {
+        lines.push(
+          TRANSCRIPT_MARKER_OPEN,
+          page.recognitionText.trimEnd(),
+          TRANSCRIPT_MARKER_CLOSE,
+          "",
+        );
+      } else {
+        lines.push(page.recognitionText.trimEnd(), "");
+      }
     }
     if (page.transcriptionUnavailable) {
       lines.push("*Transcription unavailable.*", "");

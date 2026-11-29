@@ -274,6 +274,7 @@ export class ExportService {
         const deviceText = pageDescriptor.recognitionText;
         return {
           pageNumber,
+          fingerprint: pageDescriptor.fingerprint,
           imageVaultPath: null,
           recognitionText: transcriptionRequested ? null : deviceText,
           ...(transcriptionRequested && deviceText
@@ -320,67 +321,16 @@ export class ExportService {
       opened.release();
     }
 
-    while (preparedOcr) {
-      const remainingPageNumbers = preparedOcr.remainingPageNumbers;
-      try {
-        ocrResult = mergeOcrResults(ocrResult, await preparedOcr.transcribe());
-      } catch (error) {
-        ocrResult = mergeOcrResults(
-          ocrResult,
-          failedOcrResult(
-            remainingPageNumbers.length > 0
-              ? remainingPageNumbers
-              : selectedPages,
-            error instanceof Error
-              ? error.message
-              : "Transcription backend failed",
-          ),
-        );
-      }
-      if (remainingPageNumbers.length === 0) {
-        break;
-      }
-      let preparation;
-      try {
-        preparation = await this.acquireSession(
-          rawNotePath,
-          input.displayedSession,
-        );
-      } catch (error) {
-        ocrResult = mergeOcrResults(
-          ocrResult,
-          failedOcrResult(
-            remainingPageNumbers,
-            error instanceof Error
-              ? error.message
-              : `Mirrored notebook is missing at ${rawNotePath}`,
-          ),
-        );
-        break;
-      }
-      const preparationSession = preparation.session;
-      try {
-        preparedOcr = await this.prepareOcr(
-          transcriptionMode,
-          rawNotePath,
-          remainingPageNumbers,
-          async (pageNumber) => preparationSession.renderPng(pageNumber, 0.5),
-          customPrompt,
-        );
-      } catch (error) {
-        ocrResult = mergeOcrResults(
-          ocrResult,
-          failedOcrResult(
-            remainingPageNumbers,
-            error instanceof Error
-              ? error.message
-              : "Transcription backend failed",
-          ),
-        );
-        break;
-      } finally {
-        preparation.release();
-      }
+    if (preparedOcr) {
+      ocrResult = await this.transcribeWithRetries(
+        rawNotePath,
+        input.displayedSession,
+        preparedOcr,
+        selectedPages,
+        transcriptionMode,
+        customPrompt,
+        ocrResult,
+      );
     }
     if (transcriptionRequested) {
       formattedTranscription = ocrResult.documentText ?? undefined;
@@ -458,6 +408,154 @@ export class ExportService {
         ? { retainedBatchPath: ocrResult.retainedBatchPath }
         : {}),
     };
+  }
+
+  /** Re-OCR only the pages whose fingerprint differs from the stored one,
+   * for the merge-on-resync flow. Returns every current page so the caller
+   * can rebuild the frontmatter; unchanged pages carry their device text
+   * but the merge keeps their existing sections verbatim. */
+  async transcribeChangedPages(
+    rawNotePath: string,
+    storedFingerprints: ReadonlyMap<number, string>,
+  ): Promise<{
+    pages: Array<{
+      pageNumber: number;
+      fingerprint: string;
+      transcript: string;
+    }>;
+    failedPages: readonly number[];
+    errors: readonly string[];
+  }> {
+    const { rawNotePath: notePath } = await this.findEntry(rawNotePath);
+    const opened = await this.acquireSession(notePath);
+    let note!: NotebookDescriptor;
+    let preparedOcr: PreparedOcr | null = null;
+    let prepareFailure: OcrResult | null = null;
+    try {
+      note = opened.session.descriptor;
+      const changedPages = note.pages
+        .filter(
+          (page) =>
+            storedFingerprints.get(page.pageNumber) !== page.fingerprint,
+        )
+        .map((page) => page.pageNumber);
+      if (changedPages.length > 0) {
+        try {
+          preparedOcr = await this.prepareOcr(
+            "page",
+            notePath,
+            changedPages,
+            async (pageNumber) => opened.session.renderPng(pageNumber, 0.5),
+          );
+        } catch (error) {
+          prepareFailure = failedOcrResult(
+            changedPages,
+            error instanceof Error
+              ? error.message
+              : "Transcription backend failed",
+          );
+        }
+      }
+    } finally {
+      opened.release();
+    }
+    const ocrResult = prepareFailure
+      ? prepareFailure
+      : preparedOcr
+        ? await this.transcribeWithRetries(
+            notePath,
+            undefined,
+            preparedOcr,
+            note.pages.map((page) => page.pageNumber),
+            "page",
+            undefined,
+            emptyOcrResult(),
+          )
+        : emptyOcrResult();
+    return {
+      pages: note.pages.map((page) => ({
+        pageNumber: page.pageNumber,
+        fingerprint: page.fingerprint,
+        transcript: ocrResult.pageText.get(page.pageNumber)?.trim()
+          ? ocrResult.pageText.get(page.pageNumber)!
+          : (page.recognitionText ?? ""),
+      })),
+      failedPages: ocrResult.failedPages,
+      errors: ocrResult.errors,
+    };
+  }
+
+  private async transcribeWithRetries(
+    rawNotePath: string,
+    displayedSession: NotebookSessionLease | undefined,
+    initial: PreparedOcr,
+    selectedPages: readonly number[],
+    mode: TranscriptionMode,
+    customPrompt: string | undefined,
+    initialResult: OcrResult,
+  ): Promise<OcrResult> {
+    let ocrResult = initialResult;
+    let preparedOcr: PreparedOcr | null = initial;
+    while (preparedOcr) {
+      const remainingPageNumbers = preparedOcr.remainingPageNumbers;
+      try {
+        ocrResult = mergeOcrResults(ocrResult, await preparedOcr.transcribe());
+      } catch (error) {
+        ocrResult = mergeOcrResults(
+          ocrResult,
+          failedOcrResult(
+            remainingPageNumbers.length > 0
+              ? remainingPageNumbers
+              : selectedPages,
+            error instanceof Error
+              ? error.message
+              : "Transcription backend failed",
+          ),
+        );
+      }
+      if (remainingPageNumbers.length === 0) {
+        break;
+      }
+      let preparation;
+      try {
+        preparation = await this.acquireSession(rawNotePath, displayedSession);
+      } catch (error) {
+        ocrResult = mergeOcrResults(
+          ocrResult,
+          failedOcrResult(
+            remainingPageNumbers,
+            error instanceof Error
+              ? error.message
+              : `Mirrored notebook is missing at ${rawNotePath}`,
+          ),
+        );
+        break;
+      }
+      const preparationSession = preparation.session;
+      try {
+        preparedOcr = await this.prepareOcr(
+          mode,
+          rawNotePath,
+          remainingPageNumbers,
+          async (pageNumber) => preparationSession.renderPng(pageNumber, 0.5),
+          customPrompt,
+        );
+      } catch (error) {
+        ocrResult = mergeOcrResults(
+          ocrResult,
+          failedOcrResult(
+            remainingPageNumbers,
+            error instanceof Error
+              ? error.message
+              : "Transcription backend failed",
+          ),
+        );
+        break;
+      } finally {
+        preparation.release();
+      }
+    }
+    return ocrResult;
   }
 
   private async acquireSession(
