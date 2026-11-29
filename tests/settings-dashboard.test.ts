@@ -17,14 +17,14 @@ describe("Settings dashboard", () => {
       "Syncing",
       "Transcription",
       "Automations",
-      "Status",
+      "Advanced",
     ]);
     expect(settings).toContain("new SettingGroup(container)");
     expect(settings).toContain("group.addSetting(");
     expect(settings).not.toContain("supernote-sync-setting-group");
     const automations = settings.slice(
       settings.indexOf("private renderAutomations("),
-      settings.indexOf("private renderStatus("),
+      settings.indexOf("private renderAdvanced("),
     );
     expect(automations).not.toContain(".addText(");
     expect(automations).not.toContain(".addTextArea(");

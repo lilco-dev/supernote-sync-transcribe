@@ -110,6 +110,30 @@ export class SupernoteSyncSettingTab extends PluginSettingTab {
       this.groupRows(group),
       this.syncPlugin.isLoggedIn ? "Supernote Cloud" : "Sign in",
     );
+    const syncReason = this.syncPlugin.syncBlockingReason;
+    group.addSetting((setting) =>
+      setting
+        .setName("Last sync")
+        .setDesc(
+          this.syncPlugin.lastSyncAt
+            ? `${syncOutcomeLabel(this.syncPlugin.lastSyncOutcome)} — ${new Date(
+                this.syncPlugin.lastSyncAt,
+              ).toLocaleString()}`
+            : syncOutcomeLabel(this.syncPlugin.lastSyncOutcome),
+        )
+        .addButton((button) => {
+          button
+            .setCta()
+            .setButtonText("Sync now")
+            .setDisabled(Boolean(syncReason))
+            .setTooltip(syncReason ?? "Sync now")
+            .onClick(async () => {
+              button.setDisabled(true).setButtonText("Syncing…");
+              await this.syncPlugin.syncMirroredNotebooks();
+              this.display();
+            });
+        }),
+    );
   }
 
   private renderSyncing(container: HTMLElement): void {
@@ -373,42 +397,8 @@ export class SupernoteSyncSettingTab extends PluginSettingTab {
     );
   }
 
-  private renderStatus(container: HTMLElement): void {
-    const group = this.section(container, "Status");
-    group.addSetting((setting) =>
-      setting
-        .setName("Last sync")
-        .setDesc(
-          this.syncPlugin.lastSyncAt
-            ? `${syncOutcomeLabel(this.syncPlugin.lastSyncOutcome)} — ${new Date(
-                this.syncPlugin.lastSyncAt,
-              ).toLocaleString()}`
-            : syncOutcomeLabel(this.syncPlugin.lastSyncOutcome),
-        ),
-    );
-    const syncReason = this.syncPlugin.syncBlockingReason;
-    group.addSetting((setting) =>
-      setting
-        .setName("Sync now")
-        .setDesc(
-          syncReason ??
-            "Download Mirror changes and synchronize the optional Paired folder.",
-        )
-        .addButton((button) => {
-          button
-            .setCta()
-            .setButtonText("Sync now")
-            .setDisabled(Boolean(syncReason))
-            .onClick(async () => {
-              button.setDisabled(true).setButtonText("Syncing…");
-              await this.syncPlugin.syncMirroredNotebooks();
-              this.display();
-            });
-          if (syncReason) {
-            button.setTooltip(syncReason);
-          }
-        }),
-    );
+  private renderAdvanced(container: HTMLElement): void {
+    const group = this.section(container, "Advanced");
     group.addSetting((setting) =>
       setting
         .setName("Diagnostics")
@@ -419,6 +409,18 @@ export class SupernoteSyncSettingTab extends PluginSettingTab {
             .onClick(() => void this.syncPlugin.copyDiagnostics()),
         ),
     );
+    group.addSetting((setting) =>
+      setting.setName("Report a problem").setDesc(
+        createFragment((fragment) => {
+          fragment.appendText("Found a bug or have an idea? ");
+          fragment.createEl("a", {
+            text: "File an issue on GitHub",
+            href: "https://github.com/pgebheim/supernote-cloud-sync/issues",
+          });
+          fragment.appendText(".");
+        }),
+      ),
+    );
   }
 
   display(): void {
@@ -428,6 +430,6 @@ export class SupernoteSyncSettingTab extends PluginSettingTab {
     this.renderSyncing(containerEl);
     this.renderTranscription(containerEl);
     this.renderAutomations(containerEl);
-    this.renderStatus(containerEl);
+    this.renderAdvanced(containerEl);
   }
 }
