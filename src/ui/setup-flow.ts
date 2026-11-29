@@ -202,9 +202,7 @@ export const renderMirrorRow = (
       .setDesc(mirrorBusyReason ?? mirror.detail)
       .addButton((button) =>
         button
-          .setButtonText(
-            mirror.state === "satisfied" ? "Move Mirror" : "Choose",
-          )
+          .setButtonText("Select folder")
           .setDisabled(Boolean(mirrorBusyReason))
           .setTooltip(
             mirrorBusyReason ?? "Choose the vault folder used for the Mirror.",
