@@ -1,4 +1,8 @@
-import type { NotebookSessionProvider } from "../note/notebook-service";
+import type {
+  NotebookSessionLease,
+  NotebookSessionProvider,
+} from "../note/notebook-service";
+import type { OcrPort } from "../ocr/types";
 import type {
   DesktopBatch,
   DesktopCommandResult,
@@ -17,16 +21,26 @@ import type {
   AutomationAgentRequest,
   CodexSandbox,
 } from "./automation-agent";
-import { loadManifest, saveManifest } from "./manifest";
+import {
+  loadManifest,
+  saveManifest,
+  type SyncManifest,
+  type SyncManifestFile,
+} from "./manifest";
 import type { VaultStore } from "./vault-store";
 
 export type WatchHookFormat = "images" | "markdown";
-export type WatchHookAction = "command" | AutomationAgentEngine;
+export type WatchHookAction = "command" | "transcribe" | AutomationAgentEngine;
+
+/** Whether an Automation targets one notebook or every notebook in a folder. */
+export type WatchHookSourceScope = "note" | "folder";
 
 export interface WatchHookDefinition {
   id: string;
   name: string;
+  sourceScope: WatchHookSourceScope;
   sourceNote: string;
+  sourceFolder: string;
   format: WatchHookFormat;
   action: WatchHookAction;
   command: string;
@@ -74,6 +88,11 @@ export const getWatchHookConfigurationWarning = (
     return retentionWarning;
   }
   const action = hook.action ?? "command";
+  if (action === "transcribe") {
+    return hook.keepFolder.trim()
+      ? null
+      : "Choose a keep folder for the transcripts.";
+  }
   if (action !== "command" && !hook.prompt.trim()) {
     return `Add a prompt for the ${action === "claude" ? "Claude Code" : "Codex CLI"} Automation action.`;
   }
@@ -98,6 +117,7 @@ interface WatchHookServiceOptions {
   targetFolder: string;
   isDesktop: boolean;
   runs?: RunRegistry;
+  ocr?: OcrPort | undefined;
   createTempBatch?: () => Promise<WatchBatch>;
   runCommand?: (
     command: string,
@@ -119,6 +139,31 @@ const markdownForPage = (recognition: string | undefined): string =>
 
 const pageKey = (index: number): string => String(index + 1);
 
+const aggregateHookResults = (
+  results: readonly WatchHookRunResult[],
+): WatchHookRunResult => {
+  if (results.length === 0) {
+    return { status: "missing", pages: [] };
+  }
+  if (results.length === 1) {
+    return results[0]!;
+  }
+  const pages = results.flatMap((result) => result.pages);
+  const failed = results.find((result) => result.status === "failed");
+  if (failed && failed.status === "failed") {
+    return { status: "failed", pages, batchPath: failed.batchPath };
+  }
+  const delivered = results.find((result) => result.status === "delivered");
+  if (delivered && delivered.status === "delivered") {
+    return { status: "delivered", pages, batchPath: delivered.batchPath };
+  }
+  const persisted = results.find((result) => result.status === "persisted");
+  if (persisted && persisted.status === "persisted") {
+    return { status: "persisted", pages, batchPath: persisted.batchPath };
+  }
+  return { status: "unchanged", pages: [] };
+};
+
 const defaultBatchName = (hook: WatchHookDefinition): string => {
   const name =
     hook.name
@@ -136,6 +181,7 @@ export class WatchHookService {
   private readonly targetFolder: string;
   private readonly isDesktop: boolean;
   private readonly runs: RunRegistry | undefined;
+  private readonly ocr: OcrPort | undefined;
   private readonly createTempBatch: (() => Promise<WatchBatch>) | undefined;
   private readonly runCommand:
     | ((
@@ -159,6 +205,7 @@ export class WatchHookService {
     this.targetFolder = normalizeRelativePath(options.targetFolder);
     this.isDesktop = options.isDesktop;
     this.runs = options.runs;
+    this.ocr = options.ocr;
     this.createTempBatch = options.createTempBatch;
     this.runCommand = options.runCommand;
     this.runAgent = options.runAgent;
@@ -172,21 +219,56 @@ export class WatchHookService {
   }
 
   async run(hook: WatchHookDefinition): Promise<WatchHookRunResult> {
-    if (!hook.sourceNote.trim()) {
-      this.notify(`Automation "${hook.name}" does not have a source notebook.`);
+    const manifest = await loadManifest(this.vault, this.manifestPath);
+    const targets = this.resolveTargets(hook, manifest);
+    if (targets.length === 0) {
+      this.notify(this.missingSourceMessage(hook));
       return { status: "missing", pages: [] };
     }
-    const manifest = await loadManifest(this.vault, this.manifestPath);
+    const results: WatchHookRunResult[] = [];
+    for (const entry of targets) {
+      results.push(await this.runForNote(hook, entry));
+    }
+    return aggregateHookResults(results);
+  }
+
+  private resolveTargets(
+    hook: WatchHookDefinition,
+    manifest: SyncManifest,
+  ): SyncManifestFile[] {
+    if (hook.sourceScope === "folder") {
+      const folder = normalizeOptionalRelativePath(hook.sourceFolder);
+      return Object.values(manifest.files).filter(
+        (entry) =>
+          entry.vaultPath.endsWith(".note") &&
+          (!folder || entry.vaultPath.startsWith(`${folder}/`)),
+      );
+    }
+    if (!hook.sourceNote.trim()) {
+      return [];
+    }
     const sourceNote = normalizeRelativePath(hook.sourceNote);
     const entry = Object.values(manifest.files).find(
       (candidate) => candidate.vaultPath === sourceNote,
     );
-    if (!entry) {
-      this.notify(
-        `Automation "${hook.name}" cannot find ${sourceNote} in the mirror.`,
-      );
-      return { status: "missing", pages: [] };
+    return entry ? [entry] : [];
+  }
+
+  private missingSourceMessage(hook: WatchHookDefinition): string {
+    if (hook.sourceScope === "folder") {
+      const folder = hook.sourceFolder.trim();
+      return `Automation "${hook.name}" found no notebooks in ${folder || "the mirror"}.`;
     }
+    return hook.sourceNote.trim()
+      ? `Automation "${hook.name}" cannot find ${hook.sourceNote} in the mirror.`
+      : `Automation "${hook.name}" does not have a source notebook.`;
+  }
+
+  private async runForNote(
+    hook: WatchHookDefinition,
+    entry: SyncManifestFile,
+  ): Promise<WatchHookRunResult> {
+    const sourceNote = entry.vaultPath;
     const previous = entry.watchHooks?.[hook.id];
     if (previous && sameMd5(previous.noteMd5, entry.md5)) {
       return { status: "unchanged", pages: [] };
@@ -238,6 +320,18 @@ export class WatchHookService {
         return { status: "unchanged", pages: [] };
       }
 
+      const action = hook.action ?? "command";
+      if (action === "transcribe") {
+        return await this.runTranscription(
+          hook,
+          sourceNote,
+          session,
+          changedPages,
+          keepFolder,
+          commit,
+        );
+      }
+
       const batch = keepFolder
         ? this.createVaultBatch(
             `${keepFolder}/${normalizeRelativePath(this.batchName(hook))}`,
@@ -254,7 +348,6 @@ export class WatchHookService {
       };
       const batchFiles: string[] = [];
       const imageFiles: string[] = [];
-      const action = hook.action ?? "command";
       try {
         const width = Math.max(2, String(pageMd5s.length).length);
         if (action !== "command" || hook.format === "images") {
@@ -405,6 +498,92 @@ export class WatchHookService {
     } finally {
       session.close();
     }
+  }
+
+  private async runTranscription(
+    hook: WatchHookDefinition,
+    sourceNote: string,
+    session: NotebookSessionLease,
+    changedPages: readonly number[],
+    keepFolder: string,
+    commit: () => Promise<void>,
+  ): Promise<WatchHookRunResult> {
+    const fail = (message: string): WatchHookRunResult => {
+      this.notify(message);
+      return {
+        status: "failed",
+        pages: [...changedPages],
+        batchPath: keepFolder,
+      };
+    };
+    if (!keepFolder) {
+      return fail(
+        `Automation "${hook.name}" needs a keep folder to write transcripts.`,
+      );
+    }
+    if (!this.ocr) {
+      return fail(
+        `Automation "${hook.name}" has no transcription engine configured.`,
+      );
+    }
+    const outputPath = this.transcriptPath(keepFolder, sourceNote);
+    const pageText = new Map<number, string>();
+    const failedPages: number[] = [];
+    try {
+      let remaining = changedPages;
+      do {
+        const prepared = await this.ocr.prepare({
+          mode: "page",
+          note: sourceNote,
+          pages: {
+            pageNumbers: remaining,
+            render: async (pageNumber) =>
+              (await session.renderPng(pageNumber, 1)).png,
+          },
+        });
+        const result = await prepared.transcribe();
+        for (const [pageNumber, text] of result.pageText) {
+          pageText.set(pageNumber, text);
+        }
+        failedPages.push(...result.failedPages);
+        remaining = prepared.remainingPageNumbers;
+      } while (remaining.length > 0);
+    } catch (error) {
+      return fail(
+        `Automation "${hook.name}" transcription failed: ${this.errorMessage(error)}`,
+      );
+    }
+    if (failedPages.length > 0) {
+      return fail(
+        `Automation "${hook.name}" could not transcribe page${failedPages.length === 1 ? "" : "s"} ${failedPages.join(", ")}.`,
+      );
+    }
+    const markdown = changedPages
+      .map((pageNumber) => pageText.get(pageNumber)?.trim() ?? "")
+      .filter((text) => text.length > 0)
+      .join("\n\n");
+    try {
+      await this.vault.writeText(outputPath, `${markdown}\n`);
+      await commit();
+    } catch (error) {
+      return fail(
+        `Automation "${hook.name}" could not write its transcript: ${this.errorMessage(error)}`,
+      );
+    }
+    return {
+      status: "delivered",
+      pages: [...changedPages],
+      batchPath: outputPath,
+    };
+  }
+
+  private transcriptPath(keepFolder: string, sourceNote: string): string {
+    const prefix = `${this.targetFolder}/`;
+    const relative = sourceNote.startsWith(prefix)
+      ? sourceNote.slice(prefix.length)
+      : sourceNote;
+    const withoutExtension = relative.replace(/\.note$/i, "");
+    return normalizeRelativePath(`${keepFolder}/${withoutExtension}.md`);
   }
 
   private agentPrompt(

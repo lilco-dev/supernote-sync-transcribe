@@ -12,7 +12,9 @@ const automation = (
 ): WatchHookDefinition => ({
   id: "daily",
   name: "Daily notes",
+  sourceScope: "note",
   sourceNote: "supernote/Note/Daily.note",
+  sourceFolder: "",
   format: "images",
   action: "command",
   command: "dispatch {{folder}}",
