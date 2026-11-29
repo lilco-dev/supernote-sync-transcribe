@@ -1456,3 +1456,8 @@ body.supernote-mobile-reader-active .mobile-navbar {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+.sncloud-sync-recent-row input[type="checkbox"] {
+  flex-shrink: 0;
+  margin: 0;
+}

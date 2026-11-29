@@ -414,6 +414,51 @@ export default class SupernoteSyncPlugin extends Plugin {
     ].slice(0, 20);
   }
 
+  // Bulk "Add selected to vault" from the sync sidebar: exports every
+  // selected recently-mirrored notebook, whole notebook, with each note's
+  // own last-used export defaults (format/destination), no transcription,
+  // overwriting previous exports instead of prompting per file. Per-note
+  // failures are logged and counted, not allowed to abort the batch.
+  async exportNotesToVault(paths: string[]): Promise<void> {
+    const manifest = await loadManifest(
+      this.vaultStore,
+      this.createSyncService().manifestPath,
+    );
+    let exported = 0;
+    const failed: string[] = [];
+    for (const path of paths) {
+      try {
+        const entry = Object.values(manifest.files).find(
+          (candidate) =>
+            candidate.vaultPath === path && candidate.pageCount !== undefined,
+        );
+        if (!entry?.pageCount) {
+          throw new Error("not a mirrored notebook");
+        }
+        const defaults = await this.getExportDefaults(path);
+        await this.exportLocalPages(path, {
+          selectedPages: Array.from(
+            { length: entry.pageCount },
+            (_, index) => index + 1,
+          ),
+          useOcr: false,
+          format: defaults.format,
+          filename: entry.fileName.replace(/\.note$/i, ""),
+          destination: defaults.destination,
+          overwrite: true,
+        });
+        exported++;
+      } catch (error) {
+        console.error(`Supernote: failed to export ${path}:`, error);
+        failed.push(path);
+      }
+    }
+    new Notice(
+      `Supernote: exported ${exported} notebook${exported === 1 ? "" : "s"} to the vault` +
+        (failed.length > 0 ? `, ${failed.length} failed (see console)` : ""),
+    );
+  }
+
   private readonly syncStatusListeners = new Set<() => void>();
 
   onSyncStatusChange(listener: () => void): () => void {
@@ -2347,6 +2392,9 @@ export default class SupernoteSyncPlugin extends Plugin {
       destination: string;
       customPrompt?: string;
       transcription?: TranscriptionSelection;
+      /** Pre-decided collision policy — skips the per-file overwrite prompt
+       *  (bulk exports). Undefined keeps the interactive prompt. */
+      overwrite?: boolean;
     },
     displayedSession?: NotebookSessionLease,
   ): Promise<PageExportResult | null> {
@@ -2395,11 +2443,14 @@ export default class SupernoteSyncPlugin extends Plugin {
           overwrite,
         });
       try {
-        const result = await run(false);
+        const result = await run(options.overwrite ?? false);
         diagnosticOutcome = "succeeded";
         return result;
       } catch (error) {
-        if (!(error instanceof ExportCollisionError)) {
+        if (
+          !(error instanceof ExportCollisionError) ||
+          options.overwrite !== undefined
+        ) {
           throw error;
         }
         const overwrite = await confirmExportOverwrite(this.app, error.paths);
