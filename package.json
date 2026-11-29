@@ -1,6 +1,6 @@
 {
   "name": "supernote-cloud-sync",
-  "version": "2.0.0-fork.1",
+  "version": "2.0.0-fork.2",
   "description": "Sync Supernote Cloud, read and embed notebooks, export or transcribe pages, automate changes, and optionally send files back",
   "type": "module",
   "main": "main.js",
