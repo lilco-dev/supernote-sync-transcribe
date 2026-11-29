@@ -25,6 +25,8 @@ import type { CloudFile } from "./cloud/types";
 import {
   ExportCollisionError,
   ExportService,
+  exportDirForNote,
+  joinVaultPath,
   type ExportDefaults,
   type PageExportResult,
 } from "./export/export-service";
@@ -190,6 +192,7 @@ export interface SupernoteSyncSettings {
   /** Default root folder exports are written into; each note maps to its
    * source path (relative to targetFolder) underneath it. */
   exportFolder: string;
+  attachmentFolder: string;
   pushFolder: string;
   autoSyncMinutes: number;
   watchHooks: WatchHookDefinition[];
@@ -230,6 +233,7 @@ export const DEFAULT_SETTINGS: SupernoteSyncSettings = {
   cloudRegion: "international",
   targetFolder: "Supernote/sync",
   exportFolder: "Supernote/export",
+  attachmentFolder: "Supernote/attachments",
   pushFolder: "Document/Obsidian",
   autoSyncMinutes: 0,
   watchHooks: [],
@@ -585,6 +589,9 @@ export default class SupernoteSyncPlugin extends Plugin {
           storedSettings?.targetFolder ?? DEFAULT_SETTINGS.targetFolder,
         exportFolder:
           storedSettings?.exportFolder ?? DEFAULT_SETTINGS.exportFolder,
+        attachmentFolder:
+          storedSettings?.attachmentFolder ??
+          DEFAULT_SETTINGS.attachmentFolder,
         pushFolder: storedSettings?.pushFolder ?? DEFAULT_SETTINGS.pushFolder,
         autoSyncMinutes: this.instanceState.autoSyncMinutes,
         watchHooks: normalizeWatchHooks(storedSettings?.watchHooks),
@@ -2833,9 +2840,13 @@ export default class SupernoteSyncPlugin extends Plugin {
       notebooks: this.getNotebookService(),
       pdfExporter: this.lazyPdfExporter,
       attachmentPath: async (filename, sourcePath) =>
-        this.app.fileManager.getAvailablePathForAttachment(
+        joinVaultPath(
+          exportDirForNote(
+            this.data.settings.targetFolder,
+            this.data.settings.attachmentFolder,
+            sourcePath,
+          ),
           filename,
-          sourcePath,
         ),
       targetFolder: this.data.settings.targetFolder,
       exportFolder: this.data.settings.exportFolder,

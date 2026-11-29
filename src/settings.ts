@@ -239,6 +239,21 @@ export class SupernoteSyncSettingTab extends PluginSettingTab {
             }),
         ),
     );
+    group.addSetting((setting) =>
+      setting
+        .setName("Default attachment folder")
+        .setDesc(
+          "Vault folder exported images and PDFs are written into. Each note's attachments go to its source path (relative to the Mirror folder) underneath it.",
+        )
+        .addText((text) =>
+          text
+            .setPlaceholder(DEFAULT_SETTINGS.attachmentFolder)
+            .setValue(this.syncPlugin.settings.attachmentFolder)
+            .onChange(async (value) => {
+              await this.syncPlugin.updateSettings({ attachmentFolder: value });
+            }),
+        ),
+    );
   }
 
   private async removeMirroredFolder(

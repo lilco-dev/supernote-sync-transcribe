@@ -88,7 +88,7 @@ const cleanSelectedPages = (selectedPages: readonly number[]): number[] =>
 
 const normalizeDestination = normalizeOptionalRelativePath;
 
-const joinVaultPath = (folder: string, name: string): string =>
+export const joinVaultPath = (folder: string, name: string): string =>
   folder ? `${folder}/${name}` : name;
 
 // The default export destination for a note: its source path (the note's

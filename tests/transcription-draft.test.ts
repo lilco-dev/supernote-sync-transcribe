@@ -13,6 +13,7 @@ const settings = (
   cloudRegion: "international",
   targetFolder: "supernote",
   exportFolder: "Supernote exports",
+  attachmentFolder: "Supernote/attachments",
   pushFolder: "Document/Obsidian",
   autoSyncMinutes: 0,
   watchHooks: [],
