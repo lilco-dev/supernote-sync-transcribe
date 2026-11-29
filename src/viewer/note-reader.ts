@@ -102,6 +102,7 @@ interface NoteReaderOptions {
   getTargetFolder: () => string;
   exportPages: ViewerExporter;
   getExportDefaults: ViewerExportDefaults;
+  openTranscript: (rawNotePath: string) => boolean;
   initialPage?: number;
   initialSelectedPages?: readonly number[];
   initialPageHandle?: {
@@ -370,6 +371,11 @@ export class NoteReader {
       case "export-notebook":
         this.state.selectAll();
         void this.openExportSheet();
+        break;
+      case "open-transcript":
+        if (!this.options.openTranscript(this.options.rawNotePath)) {
+          new Notice("No transcript for this note yet.");
+        }
         break;
     }
   }

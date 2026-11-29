@@ -24,13 +24,11 @@ describe("Sync sidebar", () => {
     expect(view).toContain("if (group.path)");
     expect(view).toContain("this.syncPlugin.openTranscriptOrNote(path)");
 
-    const helper = main.slice(main.indexOf("openTranscriptOrNote("));
+    const helper = main.slice(main.indexOf("transcriptPathFor("));
     expect(helper).toContain("exportDirForNote(");
     expect(helper).toContain("joinVaultPath(");
     expect(helper).toContain("this.app.vault.getAbstractFileByPath(");
-    expect(helper).toContain(
-      "this.app.workspace.getLeaf(false).openFile(target)",
-    );
+    expect(helper).toContain("this.app.workspace.getLeaf(false).openFile(");
   });
 
   it("keeps the sync controls and account state below the activity list", async () => {

@@ -28,6 +28,7 @@ describe("Reader toolbar presentation", () => {
       "copy-notebook",
       "export-current",
       "export-notebook",
+      "open-transcript",
     ]);
     expect(presentation.visibleActions.slice(2, 4)).toMatchObject([
       { id: "zoom-out", disabled: true },
@@ -76,6 +77,7 @@ describe("Reader toolbar presentation", () => {
       "copy-notebook",
       "export-current",
       "export-notebook",
+      "open-transcript",
     ]);
   });
 
@@ -119,6 +121,13 @@ describe("Reader toolbar presentation", () => {
         disabled: false,
         badge: null,
       },
+      {
+        id: "open-transcript",
+        icon: "file-text",
+        label: "Open transcript",
+        disabled: false,
+        badge: null,
+      },
     ]);
     expect(presentation.menuActions).toEqual([]);
   });
@@ -134,7 +143,7 @@ describe("Reader toolbar presentation", () => {
       showZoomControls: true,
     });
 
-    expect(presentation.visibleActions.at(-2)).toMatchObject({
+    expect(presentation.visibleActions.at(-3)).toMatchObject({
       id: "export-selected",
       label: "Export selected (0)",
       disabled: true,

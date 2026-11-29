@@ -64,6 +64,8 @@ interface NoteViewDependencies {
   getTargetFolder: () => string;
   exportPages: ViewerExporter;
   getExportDefaults: ViewerExportDefaults;
+  /** Opens the note's exported transcript; returns false if none exists. */
+  openTranscript: (rawNotePath: string) => boolean;
 }
 
 export class SupernoteNoteView extends FileView {
@@ -477,6 +479,7 @@ export class SupernoteNoteView extends FileView {
         getTargetFolder: this.dependencies.getTargetFolder,
         exportPages: this.dependencies.exportPages,
         getExportDefaults: this.dependencies.getExportDefaults,
+        openTranscript: this.dependencies.openTranscript,
         initialPage: handoff.currentPage,
         initialSelectedPages: handoff.selectedPages,
         initialPageHandle: {

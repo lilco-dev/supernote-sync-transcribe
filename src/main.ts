@@ -410,12 +410,12 @@ export default class SupernoteSyncPlugin extends Plugin {
   // Clicking a sidebar activity row opens the run's exported transcript
   // when one exists (the user's editable copy), else the source note in
   // the reader. The transcript path matches auto-transcribe's layout.
-  openTranscriptOrNote(notePath: string): void {
+  transcriptPathFor(notePath: string): string {
     const bookName = (notePath.split("/").pop() ?? notePath).replace(
       /\.note$/i,
       "",
     );
-    const transcriptPath = joinVaultPath(
+    return joinVaultPath(
       exportDirForNote(
         this.data.settings.targetFolder,
         this.data.settings.exportFolder,
@@ -423,13 +423,27 @@ export default class SupernoteSyncPlugin extends Plugin {
       ),
       `${bookName}.md`,
     );
-    const transcript = this.app.vault.getAbstractFileByPath(transcriptPath);
-    const target =
-      transcript instanceof TFile
-        ? transcript
-        : this.app.vault.getAbstractFileByPath(notePath);
-    if (target instanceof TFile) {
-      void this.app.workspace.getLeaf(false).openFile(target);
+  }
+
+  /** Opens the exported transcript for a note; returns false if none exists. */
+  openTranscript(notePath: string): boolean {
+    const transcript = this.app.vault.getAbstractFileByPath(
+      this.transcriptPathFor(notePath),
+    );
+    if (!(transcript instanceof TFile)) {
+      return false;
+    }
+    void this.app.workspace.getLeaf(false).openFile(transcript);
+    return true;
+  }
+
+  openTranscriptOrNote(notePath: string): void {
+    if (this.openTranscript(notePath)) {
+      return;
+    }
+    const note = this.app.vault.getAbstractFileByPath(notePath);
+    if (note instanceof TFile) {
+      void this.app.workspace.getLeaf(false).openFile(note);
     }
   }
 
@@ -668,6 +682,7 @@ export default class SupernoteSyncPlugin extends Plugin {
             this.exportLocalPages(rawNotePath, options, displayedSession),
           getExportDefaults: (rawNotePath) =>
             this.getExportDefaults(rawNotePath),
+          openTranscript: (rawNotePath) => this.openTranscript(rawNotePath),
         }),
     );
     this.registerView(
