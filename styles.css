@@ -1498,3 +1498,21 @@ body.supernote-mobile-reader-active .mobile-navbar {
   max-width: 100%;
   width: 100%;
 }
+
+/* Reading-view treatment for the regenerable transcript regions delimited
+   by the supernote:transcript source markers (src/viewer/transcript-region.ts).
+   Inset shadow instead of a border so the text never shifts. */
+.supernote-transcript-region {
+  background: var(--background-secondary);
+  border-radius: var(--radius-s);
+  box-shadow: inset 2px 0 0 var(--background-modifier-border);
+  padding: var(--size-2-2) var(--size-4-2);
+}
+
+.supernote-transcript-label {
+  color: var(--text-faint);
+  font-size: var(--font-ui-smaller);
+  letter-spacing: 0.04em;
+  margin-bottom: var(--size-2-2);
+  text-transform: uppercase;
+}

@@ -30,6 +30,10 @@ import {
   type ExportDefaults,
   type PageExportResult,
 } from "./export/export-service";
+import {
+  mergeTranscript,
+  storedPageFingerprints,
+} from "./export/transcript-merge";
 import type { PdfExporter } from "./export/pdf-export";
 import PdfWorker from "./export/pdf.worker.ts?worker&inline";
 import {
@@ -161,6 +165,10 @@ import {
 } from "./viewer/notebook-reading-view";
 import { registerSupernoteNativeEmbed } from "./viewer/obsidian-embed";
 import {
+  TRANSCRIPT_REGION_LABEL,
+  transcriptSectionRole,
+} from "./viewer/transcript-region";
+import {
   countImageEmbedsBeforeLine,
   exportedPageReaderLink,
   resolveExportedPage,
@@ -184,6 +192,10 @@ export interface SupernoteSyncSettings {
   /** Mirror folders whose notebooks auto-transcribe when autoTranscribe is
    * "selected". */
   autoTranscribeFolders: string[];
+  /** Merge mode for automatic transcription: on re-sync, regenerate only
+   * changed pages' transcripts inside the existing export instead of
+   * leaving it untouched. */
+  autoTranscribeMerge: boolean;
   transcriptionEngine: TranscriptionEngine;
   transcriptionClaudeModel: string;
   transcriptionClaudeMaxBudgetUsd: number;
@@ -226,6 +238,7 @@ export const DEFAULT_SETTINGS: SupernoteSyncSettings = {
   autoSyncMinutes: 0,
   autoTranscribe: "off",
   autoTranscribeFolders: [],
+  autoTranscribeMerge: false,
   transcriptionEngine: "api",
   transcriptionClaudeModel: "",
   transcriptionClaudeMaxBudgetUsd: 2,
@@ -558,6 +571,9 @@ export default class SupernoteSyncPlugin extends Plugin {
               (folder): folder is string => typeof folder === "string",
             )
           : [],
+        autoTranscribeMerge:
+          storedSettings?.autoTranscribeMerge ??
+          DEFAULT_SETTINGS.autoTranscribeMerge,
         transcriptionEngine:
           storedSettings?.transcriptionEngine === "claude" ||
           storedSettings?.transcriptionEngine === "codex" ||
@@ -722,6 +738,9 @@ export default class SupernoteSyncPlugin extends Plugin {
     });
     this.registerMarkdownPostProcessor(async (element, context) => {
       await this.attachExportedPageNavigation(element, context);
+    });
+    this.registerMarkdownPostProcessor(async (element, context) => {
+      await this.decorateTranscriptRegion(element, context);
     });
 
     this.addRibbonIcon("pen-line", "Mirror from Supernote Cloud", () =>
@@ -2542,11 +2561,17 @@ export default class SupernoteSyncPlugin extends Plugin {
         const filename = entry.fileName.replace(/\.note$/i, "");
         const exportPath = joinVaultPath(destination, `${filename}.md`);
         try {
-          // Create once, never overwrite: an existing transcript is the user's
-          // own note (likely edited), so leave it untouched and just record it
-          // as done. New device pages are pulled in by a manual export instead.
           if (await this.vaultStore.exists(exportPath)) {
-            await this.markAutoTranscribed(entry.remoteId, manifestPath);
+            // Create once, never overwrite: an existing transcript is the
+            // user's own note (likely edited), so leave it untouched and
+            // just record it as done — unless merge mode is on, which
+            // regenerates only the changed pages' transcripts in place.
+            if (
+              !this.data.settings.autoTranscribeMerge ||
+              (await this.mergeAutoTranscription(vaultPath, exportPath))
+            ) {
+              await this.markAutoTranscribed(entry.remoteId, manifestPath);
+            }
             continue;
           }
           const result = await this.exportLocalPages(vaultPath, {
@@ -2579,6 +2604,51 @@ export default class SupernoteSyncPlugin extends Plugin {
       }
     } finally {
       this.autoTranscribeInProgress = false;
+    }
+  }
+
+  // Merge mode: regenerate only the transcripts of pages whose fingerprint
+  // changed since the last export and write the merged note back, keeping
+  // the user's edits around them. Returns false (after a notice) when the
+  // merge could not run, so the note is retried after the next sync.
+  private async mergeAutoTranscription(
+    vaultPath: string,
+    exportPath: string,
+  ): Promise<boolean> {
+    if (this.syncInProgress) {
+      throw new Error("A Supernote sync is already running");
+    }
+    const existing = await this.vaultStore.readText(exportPath);
+    const ocr = this.createOcrService(this.transcriptionSelection());
+    if (existing === null || !ocr) {
+      new Notice(
+        `Automatic transcription failed for ${exportPath}: the existing transcript or transcription engine is unavailable.`,
+        12_000,
+      );
+      return false;
+    }
+    this.setSyncInProgress(true);
+    try {
+      const result = await this.createExportService(ocr).transcribeChangedPages(
+        vaultPath,
+        storedPageFingerprints(existing),
+      );
+      if (result.failedPages.length > 0) {
+        new Notice(
+          `Automatic transcription failed for ${exportPath}: ${
+            result.errors[0] ?? "some pages could not be transcribed"
+          }`,
+          12_000,
+        );
+        return false;
+      }
+      await this.vaultStore.writeText(
+        exportPath,
+        mergeTranscript(existing, result.pages),
+      );
+      return true;
+    } finally {
+      this.setSyncInProgress(false);
     }
   }
 
@@ -2949,6 +3019,54 @@ export default class SupernoteSyncPlugin extends Plugin {
           open();
         }
       });
+    }
+  }
+
+  // Reading-view treatment for the regenerable transcript regions: tint the
+  // rendered sections between the supernote:transcript markers and label
+  // the first one, so the auto-generated layer is visible without a
+  // callout. Source-based; anything ambiguous renders untouched.
+  private async decorateTranscriptRegion(
+    element: HTMLElement,
+    context: MarkdownPostProcessorContext,
+  ): Promise<void> {
+    if (element.dataset.supernoteTranscript !== undefined) {
+      return;
+    }
+    const section = context.getSectionInfo(element);
+    if (!section) {
+      return;
+    }
+    const sourceFile = this.app.vault.getAbstractFileByPath(context.sourcePath);
+    if (!(sourceFile instanceof TFile)) {
+      return;
+    }
+    const frontmatter =
+      this.app.metadataCache.getFileCache(sourceFile)?.frontmatter;
+    if (typeof frontmatter?.["supernote-note"] !== "string") {
+      return;
+    }
+    const markdown = await this.app.vault.cachedRead(sourceFile);
+    // Continuation sections carry no marker of their own, so match on the
+    // whole file rather than the section text alone.
+    if (!markdown.includes("supernote:transcript")) {
+      return;
+    }
+    const role = transcriptSectionRole(
+      markdown,
+      section.lineStart,
+      section.text,
+    );
+    if (!role) {
+      return;
+    }
+    element.dataset.supernoteTranscript = role;
+    element.addClass("supernote-transcript-region");
+    if (role === "start") {
+      const label = document.createElement("div");
+      label.addClass("supernote-transcript-label");
+      label.textContent = TRANSCRIPT_REGION_LABEL;
+      element.prepend(label);
     }
   }
 

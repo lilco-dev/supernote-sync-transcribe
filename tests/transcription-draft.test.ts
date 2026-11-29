@@ -18,6 +18,7 @@ const settings = (
   autoSyncMinutes: 0,
   autoTranscribe: "off",
   autoTranscribeFolders: [],
+  autoTranscribeMerge: false,
   transcriptionEngine: "api",
   transcriptionClaudeModel: "",
   transcriptionClaudeMaxBudgetUsd: 2,

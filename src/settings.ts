@@ -344,6 +344,22 @@ export class SupernoteSyncSettingTab extends PluginSettingTab {
             }),
         ),
     );
+    group.addSetting((setting) =>
+      setting
+        .setName("Merge new handwriting into existing transcripts on re-sync")
+        .setDesc(
+          "Regenerate only the changed pages of an already-transcribed note, keeping your edits around them. Off leaves existing transcripts untouched.",
+        )
+        .addToggle((toggle) =>
+          toggle
+            .setValue(this.syncPlugin.settings.autoTranscribeMerge)
+            .onChange(async (value) => {
+              await this.syncPlugin.updateSettings({
+                autoTranscribeMerge: value,
+              });
+            }),
+        ),
+    );
     if (mode !== "selected") {
       return;
     }
