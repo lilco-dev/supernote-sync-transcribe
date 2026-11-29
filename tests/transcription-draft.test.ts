@@ -12,6 +12,7 @@ const settings = (
 ): SupernoteSyncSettings => ({
   cloudRegion: "international",
   targetFolder: "supernote",
+  exportFolder: "Supernote exports",
   pushFolder: "Document/Obsidian",
   autoSyncMinutes: 0,
   watchHooks: [],

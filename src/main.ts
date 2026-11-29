@@ -183,6 +183,9 @@ export interface SupernoteSyncSettings {
   /** Which Supernote Cloud deployment the account lives on (region-locked). */
   cloudRegion: SupernoteCloudRegion;
   targetFolder: string;
+  /** Default root folder exports are written into; each note maps to its
+   * source path (relative to targetFolder) underneath it. */
+  exportFolder: string;
   pushFolder: string;
   autoSyncMinutes: number;
   watchHooks: WatchHookDefinition[];
@@ -218,9 +221,10 @@ export interface PairDisablePreview {
   localFiles: string[];
 }
 
-const DEFAULT_SETTINGS: SupernoteSyncSettings = {
+export const DEFAULT_SETTINGS: SupernoteSyncSettings = {
   cloudRegion: "international",
   targetFolder: "supernote",
+  exportFolder: "Supernote exports",
   pushFolder: "Document/Obsidian",
   autoSyncMinutes: 0,
   watchHooks: [],
@@ -566,6 +570,8 @@ export default class SupernoteSyncPlugin extends Plugin {
             : DEFAULT_SETTINGS.cloudRegion,
         targetFolder:
           storedSettings?.targetFolder ?? DEFAULT_SETTINGS.targetFolder,
+        exportFolder:
+          storedSettings?.exportFolder ?? DEFAULT_SETTINGS.exportFolder,
         pushFolder: storedSettings?.pushFolder ?? DEFAULT_SETTINGS.pushFolder,
         autoSyncMinutes: this.instanceState.autoSyncMinutes,
         watchHooks: normalizeWatchHooks(storedSettings?.watchHooks),
@@ -2807,6 +2813,7 @@ export default class SupernoteSyncPlugin extends Plugin {
           sourcePath,
         ),
       targetFolder: this.data.settings.targetFolder,
+      exportFolder: this.data.settings.exportFolder,
       ...(ocr ? { ocr } : {}),
     });
   }
