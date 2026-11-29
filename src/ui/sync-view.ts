@@ -25,6 +25,10 @@ const OUTCOME_LABELS = {
 // outcome before finishing its run record, so run signals always arrive
 // after the state they should display.
 export class SupernoteSyncView extends ItemView {
+  // Paths the user unchecked in the recently-changed list. Everything not
+  // in here is selected, so newly synced notes start selected by default.
+  private deselected = new Set<string>();
+
   constructor(
     leaf: WorkspaceLeaf,
     private readonly syncPlugin: SupernoteSyncPlugin,
@@ -52,22 +56,52 @@ export class SupernoteSyncView extends ItemView {
     this.render();
   }
 
-  // Notes recent syncs downloaded, so it's obvious what's new — click one
-  // to open it in the reader, where export lives.
+  // Notes recent syncs downloaded, each with a checkbox (selected by
+  // default) — "Add selected to vault" bulk-exports the checked notebooks.
+  // The filename leads each row so it stays readable; the folder path
+  // trails, dimmed. Clicking the label opens the note in the reader.
   private renderRecentlyChanged(container: HTMLElement): void {
     const recent = this.syncPlugin.recentlyChanged;
     if (recent.length === 0) return;
+
+    const currentPaths = new Set(recent.map((entry) => entry.path));
+    for (const path of this.deselected) {
+      if (!currentPaths.has(path)) this.deselected.delete(path);
+    }
+    const selected = recent.filter((entry) => !this.deselected.has(entry.path));
 
     const header = container.createDiv({ cls: "sncloud-sync-recent-header" });
     header.createDiv({
       cls: "sncloud-sync-recent-title",
       text: "Recently changed",
     });
+    const addSelected = header.createEl("button", {
+      text: "Add selected to vault",
+    });
+    addSelected.disabled =
+      this.syncPlugin.isSyncRunning || selected.length === 0;
+    addSelected.addEventListener("click", () => {
+      void this.syncPlugin.exportNotesToVault(
+        selected.map((entry) => entry.path),
+      );
+    });
 
     const list = container.createDiv({ cls: "sncloud-sync-recent" });
-    for (const entry of recent.slice(0, 10)) {
+    for (const entry of recent) {
       const row = list.createDiv({ cls: "sncloud-sync-recent-row" });
       row.setAttribute("title", entry.path);
+
+      const checkbox = row.createEl("input", { type: "checkbox" });
+      checkbox.checked = !this.deselected.has(entry.path);
+      checkbox.addEventListener("change", () => {
+        if (checkbox.checked) {
+          this.deselected.delete(entry.path);
+        } else {
+          this.deselected.add(entry.path);
+        }
+        this.render();
+      });
+
       const slash = entry.path.lastIndexOf("/");
       const folder = slash > 0 ? entry.path.slice(0, slash) : "";
       const name = slash >= 0 ? entry.path.slice(slash + 1) : entry.path;
@@ -76,17 +110,11 @@ export class SupernoteSyncView extends ItemView {
       if (folder) {
         label.createSpan({ cls: "sncloud-sync-recent-folder", text: folder });
       }
-      row.addEventListener("click", () => {
+      label.addEventListener("click", () => {
         const file = this.app.vault.getAbstractFileByPath(entry.path);
         if (file instanceof TFile) {
           void this.app.workspace.getLeaf(false).openFile(file);
         }
-      });
-    }
-    if (recent.length > 10) {
-      list.createDiv({
-        cls: "sncloud-sync-meta",
-        text: `…and ${recent.length - 10} more`,
       });
     }
   }
