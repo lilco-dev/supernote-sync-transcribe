@@ -167,6 +167,7 @@ const createService = (
       overrides.attachmentPath ??
       (async (filename) => `Attachments/${filename}`),
     targetFolder: "supernote",
+    exportFolder: "Supernote exports",
     ...(overrides.ocr ? { ocr: overrides.ocr } : {}),
     now: () => new Date("2026-07-24T12:00:00Z"),
   });

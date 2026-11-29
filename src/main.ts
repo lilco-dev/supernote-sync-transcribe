@@ -80,7 +80,6 @@ import {
 import { SupernoteSyncSettingTab } from "./settings";
 import { AutomationAgentService } from "./sync/automation-agent";
 import { ChecksumService } from "./sync/checksum-service";
-import ChecksumWorker from "./sync/checksum.worker.ts?worker&inline";
 import {
   loadManifest,
   saveManifest,
@@ -180,6 +179,9 @@ import {
 
 export interface SupernoteSyncSettings {
   targetFolder: string;
+  /** Default root folder exports are written into; each note maps to its
+   * source path (relative to targetFolder) underneath it. */
+  exportFolder: string;
   pushFolder: string;
   autoSyncMinutes: number;
   watchHooks: WatchHookDefinition[];
@@ -215,8 +217,9 @@ export interface PairDisablePreview {
   localFiles: string[];
 }
 
-const DEFAULT_SETTINGS: SupernoteSyncSettings = {
+export const DEFAULT_SETTINGS: SupernoteSyncSettings = {
   targetFolder: "supernote",
+  exportFolder: "Supernote exports",
   pushFolder: "Document/Obsidian",
   autoSyncMinutes: 0,
   watchHooks: [],
@@ -450,6 +453,8 @@ export default class SupernoteSyncPlugin extends Plugin {
       settings: {
         targetFolder:
           storedSettings?.targetFolder ?? DEFAULT_SETTINGS.targetFolder,
+        exportFolder:
+          storedSettings?.exportFolder ?? DEFAULT_SETTINGS.exportFolder,
         pushFolder: storedSettings?.pushFolder ?? DEFAULT_SETTINGS.pushFolder,
         autoSyncMinutes: this.instanceState.autoSyncMinutes,
         watchHooks: normalizeWatchHooks(storedSettings?.watchHooks),
@@ -2656,6 +2661,7 @@ export default class SupernoteSyncPlugin extends Plugin {
           sourcePath,
         ),
       targetFolder: this.data.settings.targetFolder,
+      exportFolder: this.data.settings.exportFolder,
       ...(ocr ? { ocr } : {}),
     });
   }
@@ -2912,11 +2918,6 @@ export default class SupernoteSyncPlugin extends Plugin {
       maxConcurrentRenders: Platform.isMobile ? 1 : 2,
     });
     return this.notebookService;
-  }
-
-  private getChecksumService(): ChecksumService {
-    this.checksumService ??= new ChecksumService(() => new ChecksumWorker());
-    return this.checksumService;
   }
 
   private loadPdfExporter(): Promise<PdfExporter> {

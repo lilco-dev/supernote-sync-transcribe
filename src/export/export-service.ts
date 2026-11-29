@@ -31,6 +31,9 @@ export interface ExportServiceOptions {
   pdfExporter: PdfExporter;
   attachmentPath: (filename: string, sourcePath: string) => Promise<string>;
   targetFolder: string;
+  /** Default root folder exports are written into; each note maps to its
+   * source path (relative to targetFolder) underneath it. */
+  exportFolder: string;
   ocr?: OcrPort;
   now?: () => Date;
 }
@@ -85,6 +88,27 @@ const normalizeDestination = normalizeOptionalRelativePath;
 
 const joinVaultPath = (folder: string, name: string): string =>
   folder ? `${folder}/${name}` : name;
+
+// The default export destination for a note: its source path (the note's
+// directory relative to the mirror's targetFolder) placed under the
+// configured export root. A note at "<targetFolder>/Notes/a/b/c.note"
+// exports to "<exportFolder>/Notes/a/b". Empty exportFolder maps to the
+// source path at the vault root.
+export const exportDirForNote = (
+  targetFolder: string,
+  exportFolder: string,
+  notePath: string,
+): string => {
+  const target = normalizeOptionalRelativePath(targetFolder);
+  const root = normalizeOptionalRelativePath(exportFolder);
+  const note = normalizeOptionalRelativePath(notePath);
+  const prefix = target ? `${target}/` : "";
+  const relativeDir =
+    prefix && note.startsWith(prefix)
+      ? note.slice(prefix.length).split("/").slice(0, -1).join("/")
+      : "";
+  return [root, relativeDir].filter(Boolean).join("/");
+};
 
 const parentPath = (path: string): string => {
   const index = path.lastIndexOf("/");
@@ -159,6 +183,7 @@ export class ExportService {
   private readonly pdfExporter: PdfExporter;
   private readonly attachmentPath: ExportServiceOptions["attachmentPath"];
   private readonly targetFolder: string;
+  private readonly exportFolder: string;
   private readonly ocr: OcrPort | undefined;
   private readonly now: () => Date;
 
@@ -168,14 +193,19 @@ export class ExportService {
     this.pdfExporter = options.pdfExporter;
     this.attachmentPath = options.attachmentPath;
     this.targetFolder = normalizeRelativePath(options.targetFolder);
+    this.exportFolder = normalizeRelativePath(options.exportFolder);
     this.ocr = options.ocr;
     this.now = options.now ?? (() => new Date());
   }
 
   async getDefaults(rawNotePath: string): Promise<ExportDefaults> {
-    const { entry } = await this.findEntry(rawNotePath);
+    const { entry, rawNotePath: notePath } = await this.findEntry(rawNotePath);
     return {
-      destination: entry.lastExport?.destination ?? "",
+      // A note's own last-used destination wins; otherwise default to its
+      // source path under the configured export root.
+      destination:
+        entry.lastExport?.destination ??
+        exportDirForNote(this.targetFolder, this.exportFolder, notePath),
       format: entry.lastExport?.format ?? "markdown-images",
       noteFileName: entry.fileName,
     };

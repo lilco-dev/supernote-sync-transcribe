@@ -1,6 +1,7 @@
 import { App, Platform, PluginSettingTab, Setting } from "obsidian";
 
 import type SupernoteSyncPlugin from "./main";
+import { DEFAULT_SETTINGS } from "./main";
 import { setupReadiness } from "./onboarding/setup";
 import { sortAutomationList } from "./settings-ux/automation-draft";
 import type { WatchHookDefinition } from "./sync/watch-hooks";
@@ -136,6 +137,19 @@ export class SupernoteSyncSettingTab extends PluginSettingTab {
           button.setTooltip(syncReason);
         }
       });
+    new Setting(container)
+      .setName("Default export folder")
+      .setDesc(
+        "Vault folder exports are written into by default. Each note exports to its source path (relative to the Mirror folder) underneath it. Leave empty to export to the source path at the vault root.",
+      )
+      .addText((text) =>
+        text
+          .setPlaceholder(DEFAULT_SETTINGS.exportFolder)
+          .setValue(this.syncPlugin.settings.exportFolder)
+          .onChange(async (value) => {
+            await this.syncPlugin.updateSettings({ exportFolder: value });
+          }),
+      );
   }
 
   private renderAutomations(container: HTMLElement): void {

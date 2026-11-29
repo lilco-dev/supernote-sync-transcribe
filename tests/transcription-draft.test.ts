@@ -11,6 +11,7 @@ const settings = (
   update: Partial<SupernoteSyncSettings> = {},
 ): SupernoteSyncSettings => ({
   targetFolder: "supernote",
+  exportFolder: "Supernote exports",
   pushFolder: "Document/Obsidian",
   autoSyncMinutes: 0,
   watchHooks: [],
