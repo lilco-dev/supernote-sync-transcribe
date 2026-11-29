@@ -1415,58 +1415,72 @@ body.supernote-mobile-reader-active .mobile-navbar {
   text-decoration: underline;
 }
 
-/* Sync sidebar: recently-changed list (src/ui/sync-view.ts) */
-.sncloud-sync-recent-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--size-4-1);
-  margin-bottom: var(--size-4-1);
-}
-
-.sncloud-sync-recent-title {
-  font-weight: var(--font-semibold);
-}
-
-.sncloud-sync-recent {
+/* Sync sidebar: activity list (src/ui/sync-view.ts) */
+.sncloud-activity {
   margin-bottom: var(--size-4-2);
 }
 
-.sncloud-sync-recent-row {
+.sncloud-activity-title {
+  font-weight: var(--font-semibold);
+  margin-bottom: var(--size-4-1);
+}
+
+.sncloud-activity-empty {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+
+.sncloud-activity-row {
   display: flex;
   align-items: center;
   gap: var(--size-4-1);
   padding: var(--size-2-1) var(--size-2-2);
   border-radius: var(--radius-s);
+}
+
+.sncloud-activity-row.sncloud-activity-open {
   cursor: pointer;
 }
 
-.sncloud-sync-recent-row:hover {
+.sncloud-activity-row.sncloud-activity-open:hover {
   background: var(--background-modifier-hover);
 }
 
-.sncloud-sync-recent-label {
+.sncloud-activity-kind {
   display: flex;
-  align-items: baseline;
-  gap: var(--size-4-1);
-  min-width: 0;
-}
-
-.sncloud-sync-recent-name {
   flex-shrink: 0;
+  color: var(--text-muted);
 }
 
-.sncloud-sync-recent-folder {
-  color: var(--text-muted);
-  font-size: var(--font-ui-smaller);
+.sncloud-activity-label {
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font-size: var(--font-ui-smaller);
 }
 
-.sncloud-sync-recent-row input[type="checkbox"] {
+.sncloud-activity-status {
+  display: flex;
   flex-shrink: 0;
-  margin: 0;
+  color: var(--text-muted);
+}
+
+.sncloud-activity-status.sncloud-activity-status-succeeded {
+  color: var(--text-success);
+}
+
+.sncloud-activity-status.sncloud-activity-status-failed,
+.sncloud-activity-status.sncloud-activity-status-timed-out {
+  color: var(--text-error);
+}
+
+.sncloud-activity-time {
+  flex-shrink: 0;
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  font-variant-numeric: tabular-nums;
 }
 
 /* Fit-width reading mode (src/viewer/note-reader.ts): pages render at

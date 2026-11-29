@@ -133,6 +133,7 @@ export class MistralOcrService implements OcrPort {
       label: transcriptionRunLabel(request.note, pageCount),
       engine: "mistral-ocr",
       model: this.model || "default",
+      path: request.note,
     });
     run?.append(
       "stdout",

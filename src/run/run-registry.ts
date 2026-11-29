@@ -34,6 +34,9 @@ export interface RunRecord {
   logBytes: number;
   logCursor: number;
   batchPath?: string;
+  // Vault path of the note this run worked on, when there is a single one
+  // (transcription runs). Batch runs like sync leave it unset.
+  path?: string;
   cancellable: boolean;
 }
 
@@ -55,6 +58,7 @@ interface StartRunInput {
   label: string;
   engine: RunEngine;
   model: string;
+  path?: string;
 }
 
 interface FinishRunOptions {

@@ -1,5 +1,16 @@
 import type { DesktopCommandResult } from "../shared/desktop-command";
-import type { RunStatus } from "./run-registry";
+import type { RunRecord, RunStatus } from "./run-registry";
+
+export const elapsedLabel = (
+  run: Pick<RunRecord, "startedAt" | "finishedAt">,
+  now = Date.now(),
+): string => {
+  const elapsed = Math.max(0, (run.finishedAt ?? now) - run.startedAt);
+  if (elapsed < 1_000) {
+    return `${elapsed}ms`;
+  }
+  return `${(elapsed / 1_000).toFixed(1)}s`;
+};
 
 export const failedProcessRunStatus = (
   result: Pick<DesktopCommandResult, "cancelled" | "timedOut">,

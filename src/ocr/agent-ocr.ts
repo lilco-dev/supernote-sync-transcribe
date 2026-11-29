@@ -160,6 +160,7 @@ export class AgentOcrService implements OcrPort {
       ),
       engine: this.engine,
       model: this.model || "default",
+      path: request.note,
     });
     const failedPages = [...request.pages.pageNumbers];
     try {

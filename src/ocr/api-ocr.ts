@@ -197,6 +197,7 @@ export class ApiOcrService implements OcrPort {
       label: transcriptionRunLabel(request.note, pageCount),
       engine: "api",
       model: this.model || "default",
+      path: request.note,
     });
     run?.append(
       "stdout",

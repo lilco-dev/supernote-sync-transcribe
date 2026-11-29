@@ -1,6 +1,8 @@
-import { App, ItemView, TFile, WorkspaceLeaf, setIcon } from "obsidian";
+import { App, ItemView, WorkspaceLeaf, setIcon } from "obsidian";
 
 import type SupernoteSyncPlugin from "../main";
+import { elapsedLabel } from "../run/run-format";
+import type { RunRecord, RunStatus } from "../run/run-registry";
 
 export const SYNC_VIEW_TYPE = "supernote-cloud-sync-view";
 
@@ -19,16 +21,26 @@ const OUTCOME_LABELS = {
   failed: "Failed",
 } as const;
 
-// Right-sidebar view for Cloud sync: live run status while syncing, and the
-// sync controls (Sync now, settings, last-synced, account state) pinned to
-// the bottom of the pane. Re-renders off the run registry — sync records its
-// outcome before finishing its run record, so run signals always arrive
-// after the state they should display.
-export class SupernoteSyncView extends ItemView {
-  // Paths the user unchecked in the recently-changed list. Everything not
-  // in here is selected, so newly synced notes start selected by default.
-  private deselected = new Set<string>();
+const KIND_ICONS: Record<RunRecord["kind"], string> = {
+  sync: "cloud",
+  transcription: "file-text",
+};
 
+const STATUS_ICONS: Record<RunStatus, string> = {
+  running: "refresh-cw",
+  succeeded: "check-circle",
+  failed: "alert-triangle",
+  "timed-out": "alert-triangle",
+  cancelled: "x-circle",
+};
+
+// Right-sidebar view for Cloud sync: an activity list of active + recent
+// runs (mirroring the run console) above the sync controls (Sync now,
+// settings, last-synced, account state) pinned to the bottom of the pane.
+// Re-renders off the run registry — sync records its outcome before
+// finishing its run record, so run signals always arrive after the state
+// they should display.
+export class SupernoteSyncView extends ItemView {
   constructor(
     leaf: WorkspaceLeaf,
     private readonly syncPlugin: SupernoteSyncPlugin,
@@ -53,69 +65,69 @@ export class SupernoteSyncView extends ItemView {
     // syncInProgress flag, which flips after the last run signal.
     this.register(this.syncPlugin.onRunsChanged(() => this.render()));
     this.register(this.syncPlugin.onSyncStatusChange(() => this.render()));
+    // Registry signals don't tick while a run is in flight, so poll once a
+    // second to keep running rows' elapsed time live.
+    this.registerInterval(
+      window.setInterval(() => {
+        if (
+          this.syncPlugin.recentRuns().some((run) => run.status === "running")
+        ) {
+          this.render();
+        }
+      }, 1_000),
+    );
     this.render();
   }
 
-  // Notes recent syncs downloaded, each with a checkbox (selected by
-  // default) — "Add selected to vault" bulk-exports the checked notebooks.
-  // The filename leads each row so it stays readable; the folder path
-  // trails, dimmed. Clicking the label opens the note in the reader.
-  private renderRecentlyChanged(container: HTMLElement): void {
-    const recent = this.syncPlugin.recentlyChanged;
-    if (recent.length === 0) return;
+  // One row per run: kind icon, label, status affordance, elapsed time.
+  // Runs tied to a single note (transcription) open its transcript (or the
+  // note itself) on click; batch runs (sync) are not clickable.
+  private renderActivity(container: HTMLElement): void {
+    const runs = this.syncPlugin.recentRuns();
+    const section = container.createDiv({ cls: "sncloud-activity" });
+    section.createDiv({ cls: "sncloud-activity-title", text: "Activity" });
 
-    const currentPaths = new Set(recent.map((entry) => entry.path));
-    for (const path of this.deselected) {
-      if (!currentPaths.has(path)) this.deselected.delete(path);
+    if (runs.length === 0) {
+      section.createDiv({
+        cls: "sncloud-activity-empty",
+        text: "No recent activity",
+      });
+      return;
     }
-    const selected = recent.filter((entry) => !this.deselected.has(entry.path));
 
-    const header = container.createDiv({ cls: "sncloud-sync-recent-header" });
-    header.createDiv({
-      cls: "sncloud-sync-recent-title",
-      text: "Recently changed",
-    });
-    const addSelected = header.createEl("button", {
-      text: "Add selected to vault",
-    });
-    addSelected.disabled =
-      this.syncPlugin.isSyncRunning || selected.length === 0;
-    addSelected.addEventListener("click", () => {
-      void this.syncPlugin.exportNotesToVault(
-        selected.map((entry) => entry.path),
-      );
-    });
+    const list = section.createDiv({ cls: "sncloud-activity-list" });
+    for (const run of runs) {
+      const row = list.createDiv({ cls: "sncloud-activity-row" });
 
-    const list = container.createDiv({ cls: "sncloud-sync-recent" });
-    for (const entry of recent) {
-      const row = list.createDiv({ cls: "sncloud-sync-recent-row" });
-      row.setAttribute("title", entry.path);
+      const kindIcon = row.createSpan({ cls: "sncloud-activity-kind" });
+      setIcon(kindIcon, KIND_ICONS[run.kind]);
 
-      const checkbox = row.createEl("input", { type: "checkbox" });
-      checkbox.checked = !this.deselected.has(entry.path);
-      checkbox.addEventListener("change", () => {
-        if (checkbox.checked) {
-          this.deselected.delete(entry.path);
-        } else {
-          this.deselected.add(entry.path);
-        }
-        this.render();
+      const label = row.createSpan({
+        cls: "sncloud-activity-label",
+        text: run.label,
       });
+      label.setAttribute("title", run.path ?? run.label);
 
-      const slash = entry.path.lastIndexOf("/");
-      const folder = slash > 0 ? entry.path.slice(0, slash) : "";
-      const name = slash >= 0 ? entry.path.slice(slash + 1) : entry.path;
-      const label = row.createSpan({ cls: "sncloud-sync-recent-label" });
-      label.createSpan({ cls: "sncloud-sync-recent-name", text: name });
-      if (folder) {
-        label.createSpan({ cls: "sncloud-sync-recent-folder", text: folder });
+      const statusIcon = row.createSpan({
+        cls: `sncloud-activity-status sncloud-activity-status-${run.status}`,
+      });
+      setIcon(statusIcon, STATUS_ICONS[run.status]);
+      if (run.status === "running") {
+        statusIcon.addClass("sncloud-sync-spinning");
       }
-      label.addEventListener("click", () => {
-        const file = this.app.vault.getAbstractFileByPath(entry.path);
-        if (file instanceof TFile) {
-          void this.app.workspace.getLeaf(false).openFile(file);
-        }
+
+      row.createSpan({
+        cls: "sncloud-activity-time",
+        text: elapsedLabel(run),
       });
+
+      if (run.path) {
+        const path = run.path;
+        row.addClass("sncloud-activity-open");
+        row.addEventListener("click", () =>
+          this.syncPlugin.openTranscriptOrNote(path),
+        );
+      }
     }
   }
 
@@ -123,8 +135,6 @@ export class SupernoteSyncView extends ItemView {
     const { contentEl } = this;
     contentEl.empty();
     contentEl.addClass("sncloud-sync-view");
-
-    this.renderRecentlyChanged(contentEl);
 
     const running = this.syncPlugin.isSyncRunning;
     const syncLabel = this.syncPlugin.activeSyncRunLabel;
@@ -159,6 +169,8 @@ export class SupernoteSyncView extends ItemView {
         text: `Paired: "${this.syncPlugin.settings.pushFolder}" ↔ Cloud (two-way)`,
       });
     }
+
+    this.renderActivity(contentEl);
 
     // Controls (pinned to the bottom via margin-top: auto in CSS).
     const controls = contentEl.createDiv({ cls: "sncloud-sync-controls" });

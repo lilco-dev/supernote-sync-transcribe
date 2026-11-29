@@ -6,6 +6,7 @@ import {
   type RunRegistrySignal,
   RunRegistry,
 } from "./run-registry";
+import { elapsedLabel } from "./run-format";
 import { RunLogPaintScheduler } from "./run-log-paint-scheduler";
 import type {
   PairConflict,
@@ -14,17 +15,6 @@ import type {
 
 const statusLabel = (status: RunRecord["status"]): string =>
   status.replace("-", " ");
-
-const elapsedLabel = (
-  run: Pick<RunRecord, "startedAt" | "finishedAt">,
-  now = Date.now(),
-): string => {
-  const elapsed = Math.max(0, (run.finishedAt ?? now) - run.startedAt);
-  if (elapsed < 1_000) {
-    return `${elapsed}ms`;
-  }
-  return `${(elapsed / 1_000).toFixed(1)}s`;
-};
 
 interface RunElements {
   batch: HTMLElement;

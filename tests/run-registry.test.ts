@@ -32,6 +32,29 @@ describe("RunRegistry", () => {
     expect(record.batchPath).toBe("/tmp/batch");
   });
 
+  it("carries a run's note path into its public record", () => {
+    const registry = new RunRegistry();
+    registry.start({
+      kind: "transcription",
+      label: "Note.note · 2 pages",
+      engine: "api",
+      model: "default",
+      path: "Supernote/Note.note",
+    });
+    registry.start({
+      kind: "sync",
+      label: "Scanning Supernote Cloud",
+      engine: "cloud",
+      model: "mirror",
+    });
+
+    const records = registry.records();
+    expect(records.find((run) => run.kind === "transcription")?.path).toBe(
+      "Supernote/Note.note",
+    );
+    expect(records.find((run) => run.kind === "sync")?.path).toBeUndefined();
+  });
+
   it("keeps active runs first and only the latest completed runs", () => {
     let id = 0;
     let now = 0;

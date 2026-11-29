@@ -104,6 +104,7 @@ export class CommandOcrService implements OcrPort {
       label: transcriptionRunLabel(request.note, pageCount),
       engine: "command",
       model: "custom command",
+      path: request.note,
     });
     const failedPages = [...request.pages.pageNumbers];
     try {

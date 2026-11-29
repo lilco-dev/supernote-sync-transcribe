@@ -73,7 +73,7 @@ import {
   type DesktopBinaryStatus,
 } from "./shared/desktop-command";
 import { RunConsoleController } from "./run/run-console";
-import { RunRegistry } from "./run/run-registry";
+import { type RunRecord, RunRegistry } from "./run/run-registry";
 import {
   normalizeOptionalRelativePath,
   normalizeRelativePath,
@@ -402,65 +402,35 @@ export default class SupernoteSyncPlugin extends Plugin {
     return this.runs.subscribe(listener);
   }
 
-  // Vault paths of notes recent syncs downloaded (newest first, deduped,
-  // capped) — rendered by the sync sidebar's "recently changed" list so
-  // it's obvious what a sync brought in and what's ready to export.
-  recentlyChanged: { path: string; at: number }[] = [];
-
-  private recordRecentlyChanged(paths: string[]): void {
-    if (paths.length === 0) return;
-    const at = Date.now();
-    const fresh = paths.map((path) => ({ path, at }));
-    const freshPaths = new Set(paths);
-    this.recentlyChanged = [
-      ...fresh,
-      ...this.recentlyChanged.filter((entry) => !freshPaths.has(entry.path)),
-    ].slice(0, 20);
+  // Active + recent runs, running first — the sync sidebar's activity list.
+  recentRuns(): readonly RunRecord[] {
+    return this.runs.records();
   }
 
-  // Bulk "Add selected to vault" from the sync sidebar: exports every
-  // selected recently-mirrored notebook, whole notebook, with each note's
-  // own last-used export defaults (format/destination), no transcription,
-  // overwriting previous exports instead of prompting per file. Per-note
-  // failures are logged and counted, not allowed to abort the batch.
-  async exportNotesToVault(paths: string[]): Promise<void> {
-    const manifest = await loadManifest(
-      this.vaultStore,
-      this.createSyncService().manifestPath,
+  // Clicking a sidebar activity row opens the run's exported transcript
+  // when one exists (the user's editable copy), else the source note in
+  // the reader. The transcript path matches auto-transcribe's layout.
+  openTranscriptOrNote(notePath: string): void {
+    const bookName = (notePath.split("/").pop() ?? notePath).replace(
+      /\.note$/i,
+      "",
     );
-    let exported = 0;
-    const failed: string[] = [];
-    for (const path of paths) {
-      try {
-        const entry = Object.values(manifest.files).find(
-          (candidate) =>
-            candidate.vaultPath === path && candidate.pageCount !== undefined,
-        );
-        if (!entry?.pageCount) {
-          throw new Error("not a mirrored notebook");
-        }
-        const defaults = await this.getExportDefaults(path);
-        await this.exportLocalPages(path, {
-          selectedPages: Array.from(
-            { length: entry.pageCount },
-            (_, index) => index + 1,
-          ),
-          useOcr: false,
-          format: defaults.format ?? "markdown-images",
-          filename: entry.fileName.replace(/\.note$/i, ""),
-          destination: defaults.destination,
-          overwrite: true,
-        });
-        exported++;
-      } catch (error) {
-        console.error(`Supernote: failed to export ${path}:`, error);
-        failed.push(path);
-      }
+    const transcriptPath = joinVaultPath(
+      exportDirForNote(
+        this.data.settings.targetFolder,
+        this.data.settings.exportFolder,
+        notePath,
+      ),
+      `${bookName}.md`,
+    );
+    const transcript = this.app.vault.getAbstractFileByPath(transcriptPath);
+    const target =
+      transcript instanceof TFile
+        ? transcript
+        : this.app.vault.getAbstractFileByPath(notePath);
+    if (target instanceof TFile) {
+      void this.app.workspace.getLeaf(false).openFile(target);
     }
-    new Notice(
-      `Supernote: exported ${exported} notebook${exported === 1 ? "" : "s"} to the vault` +
-        (failed.length > 0 ? `, ${failed.length} failed (see console)` : ""),
-    );
   }
 
   private readonly syncStatusListeners = new Set<() => void>();
@@ -1812,7 +1782,6 @@ export default class SupernoteSyncPlugin extends Plugin {
         this.vaultStore,
         manifestService.manifestPath,
       );
-      const mirroredVaultPaths: string[] = [];
       const run = async (
         manifest: SyncManifest,
       ): Promise<{
@@ -1933,7 +1902,6 @@ export default class SupernoteSyncPlugin extends Plugin {
             const result = await service.mirrorFile(input, manifest);
             if (result.status === "mirrored") {
               synced += 1;
-              mirroredVaultPaths.push(result.vaultPath);
               activity.append("stdout", `Downloaded ${input.remotePath}.\n`);
             } else if (result.status === "protected") {
               protectedFiles.push(input.remotePath);
@@ -2080,8 +2048,6 @@ export default class SupernoteSyncPlugin extends Plugin {
         pair,
         missingCloudNotes,
       } = await transaction.run(run);
-
-      this.recordRecentlyChanged(mirroredVaultPaths);
 
       if (
         synced > 0 ||
