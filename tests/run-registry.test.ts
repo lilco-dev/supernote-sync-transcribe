@@ -10,7 +10,7 @@ describe("RunRegistry", () => {
       maxLogBytes: 60,
     });
     const run = registry.start({
-      kind: "automation",
+      kind: "transcription",
       label: "Scratch dispatch",
       engine: "claude",
       model: "sonnet",
@@ -62,7 +62,7 @@ describe("RunRegistry", () => {
     });
     newest.finish("succeeded");
     registry.start({
-      kind: "automation",
+      kind: "transcription",
       label: "Active",
       engine: "codex",
       model: "default",
@@ -78,7 +78,7 @@ describe("RunRegistry", () => {
   it("bounds output even when a process never emits a newline", () => {
     const registry = new RunRegistry({ maxLogBytes: 256 });
     const run = registry.start({
-      kind: "automation",
+      kind: "transcription",
       label: "Runaway",
       engine: "command",
       model: "custom command",
@@ -96,7 +96,7 @@ describe("RunRegistry", () => {
     const signals: string[] = [];
     registry.subscribe((signal) => signals.push(signal.type));
     const run = registry.start({
-      kind: "automation",
+      kind: "transcription",
       label: "Typed",
       engine: "command",
       model: "custom",
@@ -145,7 +145,7 @@ describe("RunRegistry", () => {
       now: () => 0,
     });
     const run = registry.start({
-      kind: "automation",
+      kind: "transcription",
       label: "Chunks",
       engine: "command",
       model: "custom",
@@ -164,7 +164,7 @@ describe("RunRegistry", () => {
     const cancel = vi.fn();
     const registry = new RunRegistry({ now: () => now });
     const run = registry.start({
-      kind: "automation",
+      kind: "transcription",
       label: "Journal",
       engine: "codex",
       model: "default",

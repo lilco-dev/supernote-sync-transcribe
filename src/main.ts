@@ -67,10 +67,8 @@ import {
   verifyWritableFolder,
 } from "./onboarding/setup";
 import {
-  createDesktopBatch,
   desktopEnvironmentDetails,
   DesktopBinaryResolver,
-  runDesktopCommand,
   type DesktopAgentBinary,
   type DesktopBinaryStatus,
 } from "./shared/desktop-command";
@@ -83,7 +81,6 @@ import {
 } from "./shared/path";
 import { SupernoteSyncSettingTab } from "./settings";
 import { SupernoteSyncView, SYNC_VIEW_TYPE } from "./ui/sync-view";
-import { AutomationAgentService } from "./sync/automation-agent";
 import { ChecksumService } from "./sync/checksum-service";
 import {
   loadManifest,
@@ -98,10 +95,7 @@ import {
   type InstanceState,
 } from "./sync/instance-state";
 import { moveMirrorTransaction } from "./sync/mirror-move";
-import {
-  indexedFilePathsBelow,
-  ObsidianVaultStore,
-} from "./sync/obsidian-vault-store";
+import { ObsidianVaultStore } from "./sync/obsidian-vault-store";
 import {
   PairSyncService,
   emptyPairBaseline,
@@ -126,20 +120,6 @@ import {
   selectAutoTranscribePaths,
   type AutoTranscribeMode,
 } from "./sync/auto-transcribe";
-import {
-  automationResultNotice,
-  createWatchHook,
-  normalizeWatchHooks,
-  refreshAutomationCommands,
-  removeWatchHook,
-  updateWatchHooks,
-} from "./sync/watch-hook-configuration";
-import {
-  getWatchHookConfigurationWarning,
-  WatchHookService,
-  type WatchHookDefinition,
-} from "./sync/watch-hooks";
-import { upsertAutomationDraft } from "./settings-ux/automation-draft";
 import {
   FolderPickerModal,
   type StopMirroringPreview,
@@ -204,7 +184,6 @@ export interface SupernoteSyncSettings {
   /** Mirror folders whose notebooks auto-transcribe when autoTranscribe is
    * "selected". */
   autoTranscribeFolders: string[];
-  watchHooks: WatchHookDefinition[];
   transcriptionEngine: TranscriptionEngine;
   transcriptionClaudeModel: string;
   transcriptionClaudeMaxBudgetUsd: number;
@@ -247,7 +226,6 @@ export const DEFAULT_SETTINGS: SupernoteSyncSettings = {
   autoSyncMinutes: 0,
   autoTranscribe: "off",
   autoTranscribeFolders: [],
-  watchHooks: [],
   transcriptionEngine: "api",
   transcriptionClaudeModel: "",
   transcriptionClaudeMaxBudgetUsd: 2,
@@ -363,10 +341,7 @@ export default class SupernoteSyncPlugin extends Plugin {
     null;
   private syncInProgress = false;
   private mirrorMoveInProgress = false;
-  private watchHooksInProgress = false;
-  private watchHooksRerunRequested = false;
   private autoTranscribeInProgress = false;
-  private registeredWatchCommands: string[] = [];
   private lastAutoSyncAttempt = 0;
   private workspaceLayoutReady = false;
   private performanceDiagnostics!: PerformanceDiagnostics;
@@ -398,20 +373,12 @@ export default class SupernoteSyncPlugin extends Plugin {
     return this.instanceState.autoSyncMinutes;
   }
 
-  get runAutomationsOnThisDevice(): boolean {
-    return this.instanceState.runAutomationsOnThisDevice;
-  }
-
   get mirroredFolders(): readonly MirroredCloudFolder[] {
     return this.data.mirroredFolders;
   }
 
   get mirroredFoldersDescription(): string {
     return describeMirroredFolders(this.data.mirroredFolders);
-  }
-
-  get isAutomationRunning(): boolean {
-    return this.watchHooksInProgress;
   }
 
   get isSyncRunning(): boolean {
@@ -530,25 +497,12 @@ export default class SupernoteSyncPlugin extends Plugin {
     return this.mirrorMoveInProgress;
   }
 
-  get automationConfigurationBlockingReason(): string | null {
-    if (this.watchHooksInProgress) {
-      return "Wait for the current Automation run to finish.";
-    }
-    if (this.mirrorMoveInProgress) {
-      return "Wait for the current Mirror move to finish.";
-    }
-    return null;
-  }
-
   get syncBlockingReason(): string | null {
     if (!this.isLoggedIn) {
       return "Sign in to Supernote Cloud first.";
     }
     if (this.syncInProgress) {
       return "A Supernote sync is already running.";
-    }
-    if (this.watchHooksInProgress) {
-      return "Wait for the current Automation run to finish.";
     }
     if (this.autoTranscribeInProgress) {
       return "Wait for automatic transcription to finish.";
@@ -620,7 +574,6 @@ export default class SupernoteSyncPlugin extends Plugin {
               (folder): folder is string => typeof folder === "string",
             )
           : [],
-        watchHooks: normalizeWatchHooks(storedSettings?.watchHooks),
         transcriptionEngine:
           storedSettings?.transcriptionEngine === "claude" ||
           storedSettings?.transcriptionEngine === "codex" ||
@@ -862,7 +815,6 @@ export default class SupernoteSyncPlugin extends Plugin {
         );
       }),
     );
-    this.refreshWatchHookCommands();
     this.addSettingTab(new SupernoteSyncSettingTab(this.app, this));
     if (
       shouldShowSetupNotice({
@@ -975,20 +927,11 @@ export default class SupernoteSyncPlugin extends Plugin {
       this.cloud.setRegion(this.data.settings.cloudRegion);
       this.cloud.logout();
     }
-    if (update.watchHooks !== undefined) {
-      this.refreshWatchHookCommands();
-    }
     if (update.transcriptionClaudePath !== undefined) {
       this.binaryResolver.invalidate("claude");
     }
     if (update.transcriptionCodexPath !== undefined) {
       this.binaryResolver.invalidate("codex");
-    }
-    if (
-      update.transcriptionClaudePath !== undefined ||
-      update.transcriptionCodexPath !== undefined
-    ) {
-      this.refreshWatchHookCommands();
     }
     const selectedEngine = this.data.settings.transcriptionEngine;
     const selectedPathChanged =
@@ -1006,15 +949,10 @@ export default class SupernoteSyncPlugin extends Plugin {
 
   async updateInstanceExecutionSettings(update: {
     autoSyncMinutes?: number;
-    runAutomationsOnThisDevice?: boolean;
   }): Promise<void> {
     if (update.autoSyncMinutes !== undefined) {
       this.instanceState.autoSyncMinutes = update.autoSyncMinutes;
       this.data.settings.autoSyncMinutes = update.autoSyncMinutes;
-    }
-    if (update.runAutomationsOnThisDevice !== undefined) {
-      this.instanceState.runAutomationsOnThisDevice =
-        update.runAutomationsOnThisDevice;
     }
     this.instanceStateStore.save(this.instanceState);
   }
@@ -1052,84 +990,6 @@ export default class SupernoteSyncPlugin extends Plugin {
     }
   }
 
-  getMirroredNotePaths(): string[] {
-    const mirror = normalizeRelativePath(this.data.settings.targetFolder);
-    return indexedFilePathsBelow(
-      this.app.vault.getAbstractFileByPath(mirror),
-    ).filter((path) => path.toLocaleLowerCase().endsWith(".note"));
-  }
-
-  getWatchHookWarning(
-    hook: WatchHookDefinition,
-    mirroredNotePaths: readonly string[],
-  ): string | null {
-    const configurationWarning = getWatchHookConfigurationWarning(
-      hook,
-      this.data.settings.targetFolder,
-    );
-    if (configurationWarning) {
-      return configurationWarning;
-    }
-    if (
-      hook.action !== "command" &&
-      !this.isAutomationActionAvailable(hook.action)
-    ) {
-      if (hook.action === "transcribe") {
-        return "Configure a transcription engine in Settings to use this Automation.";
-      }
-      const label = hook.action === "claude" ? "Claude Code" : "Codex CLI";
-      const status = this.agentBinaryStatus(hook.action);
-      return status.state === "unknown"
-        ? `${label} availability has not been checked yet.`
-        : status.state === "checking"
-          ? `Checking ${label} availability…`
-          : status.state === "unavailable"
-            ? status.reason === "not-executable"
-              ? `${label} was found but could not be executed.`
-              : `${label} was not found in PATH.`
-            : `${label} is available.`;
-    }
-    if (this.data.missingCloudNotes.includes(hook.sourceNote)) {
-      return "This notebook is no longer present in its Supernote Cloud folder.";
-    }
-    if (!mirroredNotePaths.includes(hook.sourceNote)) {
-      return "This notebook is not currently available in the mirror.";
-    }
-    return null;
-  }
-
-  getAutomationBlockingReason(
-    hook: WatchHookDefinition,
-    mirroredNotePaths: readonly string[] = this.getMirroredNotePaths(),
-  ): string | null {
-    if (!this.isLoggedIn) {
-      return "Sign in to Supernote Cloud first.";
-    }
-    if (this.isSyncRunning) {
-      return "Wait for the current Supernote sync to finish.";
-    }
-    if (this.isMirrorMoveRunning) {
-      return "Wait for the current Mirror move to finish.";
-    }
-    if (this.isAutomationRunning) {
-      return "Another Supernote Automation is already running.";
-    }
-    return this.getWatchHookWarning(hook, mirroredNotePaths);
-  }
-
-  isAutomationActionAvailable(action: WatchHookDefinition["action"]): boolean {
-    if (action === "command") {
-      return true;
-    }
-    if (action === "transcribe") {
-      return this.createOcrService(this.transcriptionSelection()) !== undefined;
-    }
-    return (
-      Platform.isDesktopApp &&
-      this.agentBinaryStatus(action).state === "available"
-    );
-  }
-
   agentBinaryStatus(engine: DesktopAgentBinary): DesktopBinaryStatus {
     return Platform.isDesktopApp
       ? this.binaryResolver.status(engine)
@@ -1164,7 +1024,6 @@ export default class SupernoteSyncPlugin extends Plugin {
       return false;
     }
     const available = Boolean(await this.binaryResolver.redetect(engine));
-    this.refreshWatchHookCommands();
     return available;
   }
 
@@ -1173,7 +1032,6 @@ export default class SupernoteSyncPlugin extends Plugin {
       return false;
     }
     const available = await this.binaryResolver.verify(engine);
-    this.refreshWatchHookCommands();
     return available;
   }
 
@@ -1218,14 +1076,8 @@ export default class SupernoteSyncPlugin extends Plugin {
   }
 
   async chooseMirrorFolder(path: string): Promise<boolean> {
-    if (
-      this.syncInProgress ||
-      this.watchHooksInProgress ||
-      this.mirrorMoveInProgress
-    ) {
-      new Notice(
-        "Wait for the current sync, Automation run, or Mirror move to finish.",
-      );
+    if (this.syncInProgress || this.mirrorMoveInProgress) {
+      new Notice("Wait for the current sync or Mirror move to finish.");
       return false;
     }
     const normalized = normalizeOptionalRelativePath(path);
@@ -1258,14 +1110,8 @@ export default class SupernoteSyncPlugin extends Plugin {
   }
 
   async moveMirror(path: string): Promise<boolean> {
-    if (
-      this.syncInProgress ||
-      this.watchHooksInProgress ||
-      this.mirrorMoveInProgress
-    ) {
-      new Notice(
-        "Wait for the current sync, Automation run, or Mirror move to finish.",
-      );
+    if (this.syncInProgress || this.mirrorMoveInProgress) {
+      new Notice("Wait for the current sync or Mirror move to finish.");
       return false;
     }
     const source = normalizeOptionalRelativePath(
@@ -1289,7 +1135,6 @@ export default class SupernoteSyncPlugin extends Plugin {
           source,
           destination,
           manifest,
-          automations: this.data.settings.watchHooks,
           missingCloudNotes: this.data.missingCloudNotes,
         },
         {
@@ -1333,7 +1178,6 @@ export default class SupernoteSyncPlugin extends Plugin {
               settings: {
                 ...this.data.settings,
                 targetFolder: state.targetFolder,
-                watchHooks: state.automations,
               },
               missingCloudNotes: state.missingCloudNotes,
             };
@@ -1354,14 +1198,6 @@ export default class SupernoteSyncPlugin extends Plugin {
           },
         },
       );
-      try {
-        this.refreshWatchHookCommands();
-      } catch {
-        new Notice(
-          "Mirror moved, but Automation commands could not refresh. Reload Obsidian.",
-          12_000,
-        );
-      }
       this.mirroredFolderTreeIndicator?.refresh();
       new Notice(`Mirror moved to ${destination}.`);
       return true;
@@ -1594,49 +1430,6 @@ export default class SupernoteSyncPlugin extends Plugin {
 
   openSetupFlow(): void {
     new SettingsFlowModal(this.app, setupFlowView(this)).open();
-  }
-
-  createWatchHookDraft(): WatchHookDefinition {
-    const notes = this.getMirroredNotePaths();
-    const id =
-      globalThis.crypto?.randomUUID?.() ??
-      `${Date.now()}-${Math.random().toString(16).slice(2)}`;
-    return createWatchHook(this.data.settings.watchHooks, notes[0] ?? "", id);
-  }
-
-  async saveWatchHookDraft(draft: WatchHookDefinition): Promise<void> {
-    const blocked = this.automationConfigurationBlockingReason;
-    if (blocked) {
-      throw new Error(blocked);
-    }
-    await this.updateSettings({
-      watchHooks: upsertAutomationDraft(this.data.settings.watchHooks, draft),
-    });
-    if (draft.action === "claude" || draft.action === "codex") {
-      void this.resolveAgentBinary(draft.action);
-    }
-  }
-
-  async updateWatchHook(
-    id: string,
-    update: Partial<Omit<WatchHookDefinition, "id">>,
-  ): Promise<void> {
-    await this.updateSettings({
-      watchHooks: updateWatchHooks(this.data.settings.watchHooks, id, update),
-    });
-    if (update.action === "claude" || update.action === "codex") {
-      void this.resolveAgentBinary(update.action);
-    }
-  }
-
-  async removeWatchHook(id: string): Promise<void> {
-    const blocked = this.automationConfigurationBlockingReason;
-    if (blocked) {
-      throw new Error(blocked);
-    }
-    await this.updateSettings({
-      watchHooks: removeWatchHook(this.data.settings.watchHooks, id),
-    });
   }
 
   openCloudBrowser(onChanged?: () => void): void {
@@ -1975,7 +1768,7 @@ export default class SupernoteSyncPlugin extends Plugin {
     }
   }
 
-  async syncMirroredNotebooks(runAutomations = true): Promise<boolean> {
+  async syncMirroredNotebooks(): Promise<boolean> {
     if (this.syncInProgress) {
       new Notice("A Supernote sync is already running.");
       return false;
@@ -2370,13 +2163,8 @@ export default class SupernoteSyncPlugin extends Plugin {
         settledTrackedBytes: diagnosticSettledBytes,
         failureCategory: diagnosticFailureCategory,
       });
-      if (completed && runAutomations) {
-        void (async () => {
-          await this.autoTranscribeAfterSync();
-          if (this.instanceState.runAutomationsOnThisDevice) {
-            await this.runConfiguredWatchHooks();
-          }
-        })();
+      if (completed) {
+        void this.autoTranscribeAfterSync();
       }
     }
   }
@@ -2723,148 +2511,6 @@ export default class SupernoteSyncPlugin extends Plugin {
     return directoryId;
   }
 
-  private createWatchHookService(): WatchHookService {
-    const agent = new AutomationAgentService({
-      resolveBinary: (engine) => this.agentBinaryPath(engine),
-      timeoutMs: 10 * 60_000,
-    });
-    return new WatchHookService({
-      vault: this.vaultStore,
-      notebooks: this.getNotebookService(),
-      targetFolder: this.data.settings.targetFolder,
-      isDesktop: Platform.isDesktopApp,
-      runs: this.runs,
-      ocr: this.createOcrService(this.transcriptionSelection()),
-      ...(Platform.isDesktopApp
-        ? {
-            createTempBatch: () => createDesktopBatch("supernote-automation-"),
-            runCommand: (command, observer) =>
-              runDesktopCommand(command, {
-                ...(observer ? { observer } : {}),
-              }),
-            runAgent: (request, observer) => agent.run(request, observer),
-            absoluteVaultPath: (path: string) => {
-              const adapter = this.app.vault.adapter;
-              if (!(adapter instanceof FileSystemAdapter)) {
-                throw new Error(
-                  "Automation keep folders require a filesystem-backed vault on desktop",
-                );
-              }
-              return adapter.getFullPath(path);
-            },
-          }
-        : {}),
-      notify: (message) => new Notice(message, 12_000),
-    });
-  }
-
-  private refreshWatchHookCommands(): void {
-    this.registeredWatchCommands = refreshAutomationCommands({
-      commandIds: this.registeredWatchCommands,
-      getHooks: () => this.data.settings.watchHooks,
-      targetFolder: () => this.data.settings.targetFolder,
-      isLoggedIn: () => this.isLoggedIn,
-      isRunning: () =>
-        this.watchHooksInProgress ||
-        this.syncInProgress ||
-        this.mirrorMoveInProgress,
-      isActionAvailable: (hook) =>
-        this.isAutomationActionAvailable(hook.action),
-      register: (command) => {
-        this.addCommand(command);
-      },
-      remove: (commandId) => this.removeCommand(commandId),
-      run: (hookId) => {
-        void this.runWatchHookManually(hookId);
-      },
-    });
-  }
-
-  async runWatchHookManually(hookId: string): Promise<void> {
-    const synced = await this.syncMirroredNotebooks(false);
-    if (synced) {
-      await this.runConfiguredWatchHooks([hookId]);
-    }
-  }
-
-  private async runConfiguredWatchHooks(
-    hookIds?: readonly string[],
-  ): Promise<void> {
-    if (this.watchHooksInProgress) {
-      if (hookIds) {
-        new Notice("Supernote Automations are already running.");
-      } else {
-        this.watchHooksRerunRequested = true;
-      }
-      return;
-    }
-    if (this.mirrorMoveInProgress) {
-      if (hookIds) {
-        new Notice("Wait for the current Mirror move to finish.");
-      } else {
-        this.watchHooksRerunRequested = true;
-      }
-      return;
-    }
-    this.watchHooksInProgress = true;
-    try {
-      const configured = this.data.settings.watchHooks.filter(
-        (hook) =>
-          (!hookIds || hookIds.includes(hook.id)) &&
-          !getWatchHookConfigurationWarning(
-            hook,
-            this.data.settings.targetFolder,
-          ),
-      );
-      if (Platform.isDesktopApp) {
-        await Promise.all(
-          [
-            ...new Set(
-              configured.flatMap((hook) =>
-                hook.action === "claude" || hook.action === "codex"
-                  ? [hook.action]
-                  : [],
-              ),
-            ),
-          ].map((engine) => this.resolveAgentBinary(engine)),
-        );
-      }
-      const selected = configured.filter((hook) =>
-        this.isAutomationActionAvailable(hook.action),
-      );
-      if (selected.length === 0) {
-        return;
-      }
-
-      const service = this.createWatchHookService();
-      for (const hook of selected) {
-        try {
-          const result = await service.run(hook);
-          const message = automationResultNotice(
-            hook,
-            result,
-            hookIds !== undefined,
-          );
-          if (message) {
-            new Notice(message);
-          }
-        } catch (error) {
-          new Notice(
-            `Automation "${hook.name}" failed: ${errorMessage(error)}`,
-            12_000,
-          );
-        }
-      }
-    } finally {
-      const rerun = this.watchHooksRerunRequested;
-      this.watchHooksRerunRequested = false;
-      this.watchHooksInProgress = false;
-      if (rerun) {
-        void this.runConfiguredWatchHooks();
-      }
-    }
-  }
-
   // Automatic transcription after a successful sync: every mirrored
   // notebook in scope (all of them, or those under the selected folders)
   // whose cloud md5 changed since its last automatic transcription is
@@ -3190,7 +2836,6 @@ export default class SupernoteSyncPlugin extends Plugin {
       return null;
     }
     const path = await this.binaryResolver.resolve(engine);
-    this.refreshWatchHookCommands();
     return path;
   }
 
@@ -3202,11 +2847,6 @@ export default class SupernoteSyncPlugin extends Plugin {
     const transcriptionEngine = this.data.settings.transcriptionEngine;
     if (transcriptionEngine === "claude" || transcriptionEngine === "codex") {
       engines.add(transcriptionEngine);
-    }
-    for (const hook of this.data.settings.watchHooks) {
-      if (hook.action === "claude" || hook.action === "codex") {
-        engines.add(hook.action);
-      }
     }
     if (engines.size === 0) {
       return;

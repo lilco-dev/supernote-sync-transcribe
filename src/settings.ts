@@ -8,10 +8,7 @@ import {
 
 import type SupernoteSyncPlugin from "./main";
 import { DEFAULT_SETTINGS } from "./main";
-import { sortAutomationList } from "./settings-ux/automation-draft";
 import type { AutoTranscribeMode } from "./sync/auto-transcribe";
-import type { WatchHookDefinition } from "./sync/watch-hooks";
-import { automationEditorView } from "./ui/automation-editor";
 import { confirmStopMirroring } from "./ui/folder-picker-modal";
 import type { MirroredCloudFolder } from "./ui/mirrored-folder-policy";
 import {
@@ -28,13 +25,6 @@ import {
   type SettingRowSink,
 } from "./ui/setup-flow";
 import { transcriptionEditorView } from "./ui/transcription-editor";
-
-const actionLabel = (action: WatchHookDefinition["action"]): string =>
-  action === "claude"
-    ? "Claude Code"
-    : action === "codex"
-      ? "Codex CLI"
-      : "Custom command";
 
 const syncOutcomeLabel = (
   outcome: SupernoteSyncPlugin["lastSyncOutcome"],
@@ -405,86 +395,6 @@ export class SupernoteSyncSettingTab extends PluginSettingTab {
     }
   }
 
-  private renderAutomations(container: HTMLElement): void {
-    const group = this.section(
-      container,
-      "Automations",
-      "Deliver changed notebook pages to a command or agent.",
-    );
-    const mirroredNotes = this.syncPlugin.getMirroredNotePaths();
-    const automations = sortAutomationList(
-      this.syncPlugin.settings.watchHooks,
-      (automation) =>
-        this.syncPlugin.getAutomationBlockingReason(automation, mirroredNotes),
-    );
-    group.addSetting((setting) =>
-      setting
-        .setName(
-          automations.length > 0 ? "Automations configured" : "Automations",
-        )
-        .addButton((button) =>
-          button
-            .setButtonText("Add Automation")
-            .onClick(() => this.open(automationEditorView(this.syncPlugin))),
-        ),
-    );
-    if (automations.length === 0) {
-      group.addSetting((setting) =>
-        setting
-          .setName("No automations configured")
-          .setDesc("Create an Automation to deliver changed notebook pages."),
-      );
-    }
-    for (const item of automations) {
-      const { automation, blockingReason } = item;
-      group.addSetting((setting) =>
-        setting
-          .setName(automation.name || "Untitled Automation")
-          .setDesc(
-            [
-              automation.sourceNote || "No source notebook",
-              actionLabel(automation.action),
-              blockingReason ?? "Ready",
-            ].join(" · "),
-          )
-          .addButton((button) => {
-            button
-              .setButtonText("Run now")
-              .setDisabled(Boolean(blockingReason))
-              .onClick(async () => {
-                button.setDisabled(true).setButtonText("Running…");
-                await this.syncPlugin.runWatchHookManually(automation.id);
-                this.display();
-              });
-            if (blockingReason) {
-              button.setTooltip(blockingReason);
-            }
-          })
-          .addButton((button) =>
-            button
-              .setButtonText("Edit")
-              .onClick(() =>
-                this.open(automationEditorView(this.syncPlugin, automation)),
-              ),
-          ),
-      );
-    }
-    group.addSetting((setting) =>
-      setting
-        .setName("Run Automations on this device")
-        .setDesc("Not synced — applies after automatic and manual sync here.")
-        .addToggle((toggle) =>
-          toggle
-            .setValue(this.syncPlugin.runAutomationsOnThisDevice)
-            .onChange((value) =>
-              this.syncPlugin.updateInstanceExecutionSettings({
-                runAutomationsOnThisDevice: value,
-              }),
-            ),
-        ),
-    );
-  }
-
   private renderAdvanced(container: HTMLElement): void {
     const group = this.section(container, "Advanced");
     group.addSetting((setting) =>
@@ -517,7 +427,6 @@ export class SupernoteSyncSettingTab extends PluginSettingTab {
     this.renderAccount(containerEl);
     this.renderSyncing(containerEl);
     this.renderTranscription(containerEl);
-    this.renderAutomations(containerEl);
     this.renderAdvanced(containerEl);
   }
 }

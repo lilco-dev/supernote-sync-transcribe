@@ -28,11 +28,11 @@ describe("Settings flow navigation", () => {
 
   it("guards every dirty leave request until discard is confirmed", () => {
     const flow = new SettingsFlowController("setup");
-    flow.push("automation");
+    flow.push("transcription");
     flow.setDirty(true);
 
     expect(flow.requestLeave()).toBe("confirm-discard");
-    expect(flow.current).toBe("automation");
+    expect(flow.current).toBe("transcription");
 
     expect(flow.discardAndLeave()).toBe("back");
     expect(flow.current).toBe("setup");

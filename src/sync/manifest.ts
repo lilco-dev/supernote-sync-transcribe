@@ -15,11 +15,6 @@ export interface LastExport {
   format: ExportFormat;
 }
 
-export interface WatchHookState {
-  noteMd5: string;
-  pageMd5s: Record<string, string>;
-}
-
 export interface SyncManifestFile {
   remoteId: string;
   directoryId: string;
@@ -34,7 +29,6 @@ export interface SyncManifestFile {
   /** Cloud md5 recorded at this notebook's last automatic transcription;
    * automatic transcription re-exports only when the current md5 differs. */
   autoTranscribedMd5?: string;
-  watchHooks?: Record<string, WatchHookState>;
 }
 
 export interface SyncManifest {
@@ -105,38 +99,6 @@ const mergeAtomicState = <State>(
   return clone(ours);
 };
 
-const mergeWatchHooks = (
-  baseline: Record<string, WatchHookState> | undefined,
-  ours: Record<string, WatchHookState> | undefined,
-  latest: Record<string, WatchHookState> | undefined,
-): Record<string, WatchHookState> | undefined => {
-  if (equal(ours, baseline)) {
-    return clone(latest);
-  }
-  if (equal(latest, baseline)) {
-    return clone(ours);
-  }
-  if (!ours) {
-    return clone(latest);
-  }
-  if (!latest) {
-    return clone(ours);
-  }
-  const merged: Record<string, WatchHookState> = {};
-  const ids = new Set([
-    ...Object.keys(baseline ?? {}),
-    ...Object.keys(ours),
-    ...Object.keys(latest),
-  ]);
-  for (const id of ids) {
-    const state = mergeAtomicState(baseline?.[id], ours[id], latest[id]);
-    if (state) {
-      merged[id] = state;
-    }
-  }
-  return merged;
-};
-
 const mergeEntry = (
   baseline: SyncManifestFile | undefined,
   ours: SyncManifestFile,
@@ -169,15 +131,9 @@ const mergeEntry = (
             ours.lastExport,
             latest?.lastExport,
           )
-        : key === "watchHooks"
-          ? mergeWatchHooks(
-              baseline?.watchHooks,
-              ours.watchHooks,
-              latest?.watchHooks,
-            )
-          : equal(oursValue, baselineValue)
-            ? clone(latestValue)
-            : clone(oursValue);
+        : equal(oursValue, baselineValue)
+          ? clone(latestValue)
+          : clone(oursValue);
     if (value !== undefined) {
       merged[key] = value;
     }

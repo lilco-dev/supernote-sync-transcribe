@@ -441,12 +441,6 @@ describe("SyncService mirror", () => {
       },
       documents: {},
     };
-    manifest.files["42"]!.watchHooks = {
-      scratch: {
-        noteMd5: descriptor.md5,
-        pageMd5s: { "1": "page-md5" },
-      },
-    };
     vault.text.set("supernote/.sync-manifest.json", JSON.stringify(manifest));
     vault.text.set("Journal/entry.md", "User-owned snapshot");
 
@@ -468,12 +462,6 @@ describe("SyncService mirror", () => {
       lastExport: {
         destination: "Journal",
         format: "markdown-images",
-      },
-      watchHooks: {
-        scratch: {
-          noteMd5: descriptor.md5,
-          pageMd5s: { "1": "page-md5" },
-        },
       },
     });
     expect(updated.files["42"]).not.toHaveProperty("transcriptionCache");

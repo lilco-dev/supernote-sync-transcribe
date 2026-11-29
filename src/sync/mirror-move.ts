@@ -1,18 +1,15 @@
 import type { SyncManifest } from "./manifest";
-import type { WatchHookDefinition } from "./watch-hooks";
 
 export interface MirrorMoveInput {
   source: string;
   destination: string;
   manifest: SyncManifest;
-  automations: readonly WatchHookDefinition[];
   missingCloudNotes: readonly string[];
 }
 
 export interface RewrittenMirrorState {
   targetFolder: string;
   manifest: SyncManifest;
-  automations: WatchHookDefinition[];
   missingCloudNotes: string[];
 }
 
@@ -65,14 +62,6 @@ export const rewriteMirrorReferences = (
       ...input.manifest,
       files,
     },
-    automations: input.automations.map((automation) => ({
-      ...automation,
-      sourceNote: rewritePath(
-        automation.sourceNote,
-        input.source,
-        input.destination,
-      ),
-    })),
     missingCloudNotes: input.missingCloudNotes.map((path) =>
       rewritePath(path, input.source, input.destination),
     ),

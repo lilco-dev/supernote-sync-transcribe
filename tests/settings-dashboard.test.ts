@@ -6,7 +6,7 @@ const source = async (path: string): Promise<string> =>
   readFile(new URL(path, import.meta.url), "utf8");
 
 describe("Settings dashboard", () => {
-  it("lays the settings tab out as five grouped sections", async () => {
+  it("lays the settings tab out as four grouped sections", async () => {
     const settings = await source("../src/settings.ts");
     const headings = [
       ...settings.matchAll(/this\.section\(\s*container,\s*"([^"]+)"/g),
@@ -16,21 +16,11 @@ describe("Settings dashboard", () => {
       "Account",
       "Syncing",
       "Transcription",
-      "Automations",
       "Advanced",
     ]);
     expect(settings).toContain("new SettingGroup(container)");
     expect(settings).toContain("group.addSetting(");
     expect(settings).not.toContain("supernote-sync-setting-group");
-    const automations = settings.slice(
-      settings.indexOf("private renderAutomations("),
-      settings.indexOf("private renderAdvanced("),
-    );
-    expect(automations).not.toContain(".addText(");
-    expect(automations).not.toContain(".addTextArea(");
-    expect(automations).not.toContain(".addDropdown(");
-    expect(automations).toContain('.setName("Run Automations on this device")');
-    expect(automations).toContain('.setButtonText("Add Automation")');
   });
 
   it("renders account, mirror, and paired folder inline in the settings tab", async () => {
@@ -96,7 +86,7 @@ describe("Settings dashboard", () => {
     const main = await source("../src/main.ts");
     const updateSettings = main.slice(
       main.indexOf("async updateSettings("),
-      main.indexOf("getMirroredNotePaths()"),
+      main.indexOf("agentBinaryStatus("),
     );
 
     expect(editor).toContain(

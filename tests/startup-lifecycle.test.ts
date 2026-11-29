@@ -42,21 +42,6 @@ describe("plugin startup lifecycle", () => {
     expect(build).toContain("minify: production");
   });
 
-  it("reuses one mirrored-note snapshot while rendering automation settings", async () => {
-    const main = await source("../src/main.ts");
-    const settings = await source("../src/settings.ts");
-    const warningMethod = main.slice(
-      main.indexOf("getWatchHookWarning("),
-      main.indexOf("isAutomationActionAvailable("),
-    );
-
-    expect(settings.match(/getMirroredNotePaths\(\)/g)).toHaveLength(1);
-    expect(settings).toMatch(
-      /this\.syncPlugin\.getAutomationBlockingReason\(\s*automation,\s*mirroredNotes,?\s*\)/,
-    );
-    expect(warningMethod).not.toContain("getMirroredNotePaths()");
-  });
-
   it("wraps Mirror and optional Pair sync in one manifest transaction", async () => {
     const main = await source("../src/main.ts");
     const sync = main.slice(

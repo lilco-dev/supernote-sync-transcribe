@@ -5,7 +5,7 @@ import {
   SequencedRunLog,
 } from "./run-log";
 
-export type RunKind = "sync" | "automation" | "transcription";
+export type RunKind = "sync" | "transcription";
 export type RunEngine =
   | "cloud"
   | "claude"

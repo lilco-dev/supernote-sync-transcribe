@@ -316,7 +316,6 @@ export class SyncService {
       ...(existing?.autoTranscribedMd5
         ? { autoTranscribedMd5: existing.autoTranscribedMd5 }
         : {}),
-      ...(existing?.watchHooks ? { watchHooks: existing.watchHooks } : {}),
     };
 
     await this.vault.writeBinary(vaultPath, bytes);

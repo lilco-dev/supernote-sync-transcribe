@@ -30,7 +30,6 @@ describe("InstanceStateStore", () => {
       ...emptyInstanceState(),
       sessionToken: "secret",
       autoSyncMinutes: 30,
-      runAutomationsOnThisDevice: true,
       lastSendDestination: {
         directoryId: "destination",
         remotePath: "Document/Shared",
@@ -84,7 +83,6 @@ describe("InstanceStateStore", () => {
     expect(migrated).toMatchObject({
       sessionToken: "legacy-token",
       autoSyncMinutes: 60,
-      runAutomationsOnThisDevice: false,
     });
     expect(storage.saveLocalStorage).toHaveBeenCalledOnce();
 

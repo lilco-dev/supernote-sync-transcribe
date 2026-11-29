@@ -191,10 +191,8 @@ export const renderMirrorRow = (
 ): void => {
   const mirror = prerequisite(plugin, "mirror");
   const mirrorBusyReason =
-    plugin.isSyncRunning ||
-    plugin.isAutomationRunning ||
-    plugin.isMirrorMoveRunning
-      ? "Wait for the current sync, Automation run, or Mirror move to finish."
+    plugin.isSyncRunning || plugin.isMirrorMoveRunning
+      ? "Wait for the current sync or Mirror move to finish."
       : null;
   addRow((setting) =>
     setting

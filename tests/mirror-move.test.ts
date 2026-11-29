@@ -5,7 +5,6 @@ import {
   rewriteMirrorReferences,
 } from "../src/sync/mirror-move";
 import type { SyncManifest } from "../src/sync/manifest";
-import type { WatchHookDefinition } from "../src/sync/watch-hooks";
 
 const manifest = (): SyncManifest => ({
   version: 1,
@@ -23,22 +22,6 @@ const manifest = (): SyncManifest => ({
   },
 });
 
-const automation = (): WatchHookDefinition => ({
-  id: "daily",
-  name: "Daily dispatch",
-  sourceScope: "note",
-  sourceNote: "supernote/Note/Journal.note",
-  sourceFolder: "",
-  format: "images",
-  action: "command",
-  command: "dispatch {{folder}}",
-  prompt: "",
-  model: "",
-  claudeAllowedTools: "Read,Write,Glob,Bash",
-  codexSandbox: "workspace-write",
-  keepFolder: "Automation batches",
-});
-
 describe("Mirror move", () => {
   it("rewrites every plugin-owned Mirror reference", () => {
     expect(
@@ -46,7 +29,6 @@ describe("Mirror move", () => {
         source: "supernote",
         destination: "Archive/Supernote",
         manifest: manifest(),
-        automations: [automation()],
         missingCloudNotes: ["supernote/Note/Missing.note"],
       }),
     ).toEqual({
@@ -60,12 +42,6 @@ describe("Mirror move", () => {
           },
         },
       },
-      automations: [
-        {
-          ...automation(),
-          sourceNote: "Archive/Supernote/Note/Journal.note",
-        },
-      ],
       missingCloudNotes: ["Archive/Supernote/Note/Missing.note"],
     });
   });
@@ -77,7 +53,6 @@ describe("Mirror move", () => {
         source: "supernote",
         destination: "Archive/Supernote",
         manifest: manifest(),
-        automations: [automation()],
         missingCloudNotes: [],
       },
       {
@@ -120,7 +95,6 @@ describe("Mirror move", () => {
           source: "supernote",
           destination: "Archive/Supernote",
           manifest: manifest(),
-          automations: [automation()],
           missingCloudNotes: [],
         },
         {
@@ -166,7 +140,6 @@ describe("Mirror move", () => {
           source: "supernote",
           destination: "Archive/Supernote",
           manifest: manifest(),
-          automations: [automation()],
           missingCloudNotes: [],
         },
         {
@@ -198,7 +171,6 @@ describe("Mirror move", () => {
           source: "supernote",
           destination: "Archive/Supernote",
           manifest: manifest(),
-          automations: [automation()],
           missingCloudNotes: [],
         },
         {
@@ -245,7 +217,6 @@ describe("Mirror move", () => {
             source: "supernote",
             destination: "Archive/Supernote",
             manifest: manifest(),
-            automations: [automation()],
             missingCloudNotes: [],
           },
           {
@@ -274,7 +245,6 @@ describe("Mirror move", () => {
           source: "supernote",
           destination: "supernote",
           manifest: manifest(),
-          automations: [],
           missingCloudNotes: [],
         },
         {
@@ -299,7 +269,6 @@ describe("Mirror move", () => {
           source: "supernote",
           destination: "supernote/Archive",
           manifest: manifest(),
-          automations: [],
           missingCloudNotes: [],
         },
         {

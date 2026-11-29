@@ -101,7 +101,7 @@ export const assertDesktopBatchFilenames = (
   for (const file of files) {
     if (!BATCH_FILENAME.test(file) || file === "." || file === "..") {
       throw new Error(
-        `Automation image file must be a batch-relative filename: ${file}`,
+        `Batch image file must be a batch-relative filename: ${file}`,
       );
     }
   }

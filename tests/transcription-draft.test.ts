@@ -18,7 +18,6 @@ const settings = (
   autoSyncMinutes: 0,
   autoTranscribe: "off",
   autoTranscribeFolders: [],
-  watchHooks: [],
   transcriptionEngine: "api",
   transcriptionClaudeModel: "",
   transcriptionClaudeMaxBudgetUsd: 2,

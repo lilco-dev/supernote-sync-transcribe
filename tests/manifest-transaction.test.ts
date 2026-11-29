@@ -202,42 +202,6 @@ describe("SyncManifestTransaction", () => {
     });
   });
 
-  it("preserves concurrent Automation state while updating sync fields", async () => {
-    const vault = new MemoryVault();
-    const path = "supernote/.sync-manifest.json";
-    vault.text.set(
-      path,
-      JSON.stringify({ version: 1, files: { existing: entry("existing") } }),
-    );
-    const transaction = await SyncManifestTransaction.open(vault, path);
-
-    await transaction.run(async (manifest) => {
-      manifest.files.existing!.md5 = "synced-md5";
-      const concurrentManifest = await loadManifest(vault, path);
-      concurrentManifest.files.existing!.watchHooks = {
-        script: {
-          noteMd5: "hook-note-md5",
-          pageMd5s: { "1": "hook-page-md5" },
-        },
-      };
-      await saveManifest(vault, path, concurrentManifest);
-    });
-
-    expect(JSON.parse(vault.text.get(path) ?? "{}")).toMatchObject({
-      files: {
-        existing: {
-          md5: "synced-md5",
-          watchHooks: {
-            script: {
-              noteMd5: "hook-note-md5",
-              pageMd5s: { "1": "hook-page-md5" },
-            },
-          },
-        },
-      },
-    });
-  });
-
   it("carries concurrent state across a replaced remote id", async () => {
     const vault = new MemoryVault();
     const path = "supernote/.sync-manifest.json";

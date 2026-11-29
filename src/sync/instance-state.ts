@@ -23,7 +23,6 @@ export interface InstanceState {
   version: 1;
   sessionToken: string | null;
   autoSyncMinutes: number;
-  runAutomationsOnThisDevice: boolean;
   lastFullSyncAt: string | null;
   pairBaselines: Record<string, PairBaseline>;
   mirrorDirectories: Record<string, MirrorDirectoryState>;
@@ -42,7 +41,6 @@ export const emptyInstanceState = (): InstanceState => ({
   version: 1,
   sessionToken: null,
   autoSyncMinutes: 0,
-  runAutomationsOnThisDevice: false,
   lastFullSyncAt: null,
   pairBaselines: {},
   mirrorDirectories: {},
@@ -116,7 +114,6 @@ const parseInstanceState = (value: unknown): InstanceState | null => {
     typeof value.autoSyncMinutes !== "number" ||
     !Number.isFinite(value.autoSyncMinutes) ||
     value.autoSyncMinutes < 0 ||
-    typeof value.runAutomationsOnThisDevice !== "boolean" ||
     (value.lastFullSyncAt !== undefined &&
       value.lastFullSyncAt !== null &&
       typeof value.lastFullSyncAt !== "string") ||
