@@ -32,7 +32,6 @@ const quoteMarkdown = (text: string): string =>
 export const buildExportMarkdown = ({
   title,
   sourceNotePath,
-  remotePath,
   exportedAt,
   pdfVaultPath,
   formattedTranscription,
@@ -75,12 +74,7 @@ export const buildExportMarkdown = ({
     }
     return lines.join("\n");
   }
-  lines.push(
-    `# ${title}`,
-    "",
-    `> [!info]- Exported from Supernote \`${remotePath}\` at ${exportedAt}.`,
-    "",
-  );
+  lines.push(`# ${title}`, "");
   if (pdfVaultPath) {
     lines.push(`![[${pdfVaultPath}]]`, "");
   }
@@ -109,5 +103,11 @@ export const buildExportMarkdown = ({
       );
     }
   }
+  lines.push(
+    "---",
+    "",
+    `Exported from [[${sourceNotePath}|Supernote]] on ${exportedAt}.`,
+    "",
+  );
   return lines.join("\n");
 };
