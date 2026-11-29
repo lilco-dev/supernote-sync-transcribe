@@ -168,6 +168,7 @@ import {
   TRANSCRIPT_REGION_LABEL,
   transcriptSectionRole,
 } from "./viewer/transcript-region";
+import { transcriptMarkerHiding } from "./viewer/transcript-editor";
 import {
   countImageEmbedsBeforeLine,
   exportedPageReaderLink,
@@ -742,6 +743,9 @@ export default class SupernoteSyncPlugin extends Plugin {
     this.registerMarkdownPostProcessor(async (element, context) => {
       await this.decorateTranscriptRegion(element, context);
     });
+    // Live Preview complement of the reading-view transcript treatment:
+    // visually collapse the marker comment lines while editing.
+    this.registerEditorExtension(transcriptMarkerHiding);
 
     this.addRibbonIcon("pen-line", "Mirror from Supernote Cloud", () =>
       this.openCloudBrowser(),

@@ -111,7 +111,10 @@ describe("Obsidian native Supernote embeds", () => {
       "utf8",
     );
 
-    expect(main).not.toContain("registerEditorExtension(");
+    // Note embeds stay reading-view only; the single editor extension is
+    // the transcript-marker line hider, which never replaces embeds.
+    expect(main.match(/registerEditorExtension\(/g)).toHaveLength(1);
+    expect(main).toContain("registerEditorExtension(transcriptMarkerHiding)");
     expect(adapter).toContain("embedRegistry");
     expect(adapter).toContain("FixedPageReadingView");
     expect(adapter).toContain("NotebookReadingView");
