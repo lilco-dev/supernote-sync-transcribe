@@ -27,6 +27,7 @@ const settings = (
   transcriptionApiBaseUrl: "https://openrouter.ai/api/v1",
   transcriptionApiKey: "SECRET_SENTINEL",
   transcriptionApiModel: "openai/gpt-4.1-mini",
+  transcriptionApiFormat: "chat",
   transcriptionExtraInstructions: "",
   ...update,
 });
