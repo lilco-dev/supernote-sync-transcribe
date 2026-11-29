@@ -35,6 +35,7 @@ import {
 } from "./note/notebook-service";
 import NotebookWorker from "./note/notebook.worker.ts?worker&inline";
 import { ApiOcrService, type ChatCompletionExecutor } from "./ocr/api-ocr";
+import { MistralOcrService } from "./ocr/mistral-ocr";
 import { AgentOcrService } from "./ocr/agent-ocr";
 import { CommandOcrService } from "./ocr/command-ocr";
 import { ApiModelCatalog, type ApiModelOption } from "./ocr/api-models";
@@ -80,7 +81,6 @@ import {
 import { SupernoteSyncSettingTab } from "./settings";
 import { AutomationAgentService } from "./sync/automation-agent";
 import { ChecksumService } from "./sync/checksum-service";
-import ChecksumWorker from "./sync/checksum.worker.ts?worker&inline";
 import {
   loadManifest,
   saveManifest,
@@ -178,6 +178,9 @@ import {
   resolveExportedPage,
 } from "./viewer/state";
 
+/** Wire format the API engine speaks: OpenAI chat completions or Mistral OCR. */
+export type TranscriptionApiFormat = "chat" | "ocr";
+
 export interface SupernoteSyncSettings {
   targetFolder: string;
   pushFolder: string;
@@ -194,6 +197,7 @@ export interface SupernoteSyncSettings {
   transcriptionApiBaseUrl: string;
   transcriptionApiKey: string;
   transcriptionApiModel: string;
+  transcriptionApiFormat: TranscriptionApiFormat;
   transcriptionExtraInstructions: string;
 }
 interface PluginData {
@@ -231,6 +235,7 @@ const DEFAULT_SETTINGS: SupernoteSyncSettings = {
   transcriptionApiBaseUrl: "https://openrouter.ai/api/v1",
   transcriptionApiKey: "",
   transcriptionApiModel: "",
+  transcriptionApiFormat: "chat",
   transcriptionExtraInstructions: "",
 };
 
@@ -489,6 +494,9 @@ export default class SupernoteSyncPlugin extends Plugin {
         transcriptionApiModel:
           storedSettings?.transcriptionApiModel ??
           DEFAULT_SETTINGS.transcriptionApiModel,
+        transcriptionApiFormat:
+          storedSettings?.transcriptionApiFormat ??
+          DEFAULT_SETTINGS.transcriptionApiFormat,
         transcriptionExtraInstructions:
           storedSettings?.transcriptionExtraInstructions ??
           DEFAULT_SETTINGS.transcriptionExtraInstructions,
@@ -2718,6 +2726,15 @@ export default class SupernoteSyncPlugin extends Plugin {
       };
     };
 
+    if (settings.transcriptionApiFormat === "ocr") {
+      return new MistralOcrService({
+        baseUrl: settings.transcriptionApiBaseUrl,
+        apiKey: settings.transcriptionApiKey,
+        model: selection.model,
+        request,
+        runs: this.runs,
+      });
+    }
     return new ApiOcrService({
       baseUrl: settings.transcriptionApiBaseUrl,
       apiKey: settings.transcriptionApiKey,
@@ -2912,11 +2929,6 @@ export default class SupernoteSyncPlugin extends Plugin {
       maxConcurrentRenders: Platform.isMobile ? 1 : 2,
     });
     return this.notebookService;
-  }
-
-  private getChecksumService(): ChecksumService {
-    this.checksumService ??= new ChecksumService(() => new ChecksumWorker());
-    return this.checksumService;
   }
 
   private loadPdfExporter(): Promise<PdfExporter> {

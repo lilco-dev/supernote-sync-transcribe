@@ -1,4 +1,4 @@
-import type { SupernoteSyncSettings } from "../main";
+import type { SupernoteSyncSettings, TranscriptionApiFormat } from "../main";
 import type { TranscriptionEngine } from "../ocr/configuration";
 
 export interface TranscriptionDraft {
@@ -17,6 +17,7 @@ export interface TranscriptionDraft {
     currentlySet: boolean;
   };
   apiModel: string;
+  apiFormat: TranscriptionApiFormat;
   extraInstructions: string;
 }
 
@@ -51,6 +52,7 @@ export const createTranscriptionDraft = (
     currentlySet: Boolean(settings.transcriptionApiKey.trim()),
   },
   apiModel: settings.transcriptionApiModel,
+  apiFormat: settings.transcriptionApiFormat,
   extraInstructions: settings.transcriptionExtraInstructions,
 });
 
@@ -80,6 +82,7 @@ export const materializeTranscriptionDraft = (
   transcriptionApiBaseUrl: draft.apiBaseUrl.trim().replace(/\/+$/, ""),
   transcriptionApiKey: materializedApiKey(draft, current),
   transcriptionApiModel: draft.apiModel.trim(),
+  transcriptionApiFormat: draft.apiFormat,
   transcriptionExtraInstructions: draft.extraInstructions,
 });
 

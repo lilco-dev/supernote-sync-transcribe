@@ -1,6 +1,7 @@
 import { Notice, Platform, Setting } from "obsidian";
 
 import type SupernoteSyncPlugin from "../main";
+import type { TranscriptionApiFormat } from "../main";
 import type { TranscriptionEngine } from "../ocr/configuration";
 import {
   createTranscriptionDraft,
@@ -148,6 +149,22 @@ export const transcriptionEditorView = (
             text
               .setValue(draft.apiBaseUrl)
               .onChange((value) => update(host, { apiBaseUrl: value })),
+          );
+        new Setting(container)
+          .setName("API format")
+          .setDesc(
+            "Chat completions (OpenAI) sends pages to /chat/completions. Mistral OCR sends each page image to /ocr and uses the returned markdown — no prompt applies.",
+          )
+          .addDropdown((dropdown) =>
+            dropdown
+              .addOption("chat", "Chat completions (OpenAI)")
+              .addOption("ocr", "Mistral OCR")
+              .setValue(draft.apiFormat)
+              .onChange((value) =>
+                update(host, {
+                  apiFormat: value as TranscriptionApiFormat,
+                }),
+              ),
           );
         const apiKeySetting = new Setting(container)
           .setName("API key")

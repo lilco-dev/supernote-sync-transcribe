@@ -73,7 +73,7 @@ const appendBase64 = (
   }
 };
 
-const toBase64 = (bytes: Uint8Array): string => {
+export const toBase64 = (bytes: Uint8Array): string => {
   let encoded = "";
   appendBase64(bytes, (chunk) => {
     encoded += chunk;
