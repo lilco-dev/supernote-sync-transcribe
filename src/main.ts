@@ -383,6 +383,10 @@ export default class SupernoteSyncPlugin extends Plugin {
     return this.instanceState.runAutomationsOnThisDevice;
   }
 
+  get mirroredFolders(): readonly MirroredCloudFolder[] {
+    return this.data.mirroredFolders;
+  }
+
   get mirroredFoldersDescription(): string {
     return describeMirroredFolders(this.data.mirroredFolders);
   }
@@ -1675,7 +1679,7 @@ export default class SupernoteSyncPlugin extends Plugin {
     return this.syncMirroredNotebooks();
   }
 
-  private async previewStopMirroringFolder(
+  async previewStopMirroringFolder(
     directoryId: string,
     remotePath: string,
   ): Promise<StopMirroringPreview> {
@@ -1694,7 +1698,7 @@ export default class SupernoteSyncPlugin extends Plugin {
     return { remoteIds: entries.map((entry) => entry.remoteId) };
   }
 
-  private async stopMirroringFolder(
+  async stopMirroringFolder(
     directoryId: string,
     remotePath: string,
     preview: StopMirroringPreview,

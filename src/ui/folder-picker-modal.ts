@@ -137,7 +137,7 @@ class StopMirroringConfirmationModal extends Modal {
   }
 }
 
-const confirmStopMirroring = (
+export const confirmStopMirroring = (
   app: App,
   remotePath: string,
   fileCount: number,

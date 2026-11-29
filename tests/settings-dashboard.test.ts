@@ -6,36 +6,58 @@ const source = async (path: string): Promise<string> =>
   readFile(new URL(path, import.meta.url), "utf8");
 
 describe("Settings dashboard", () => {
-  it("contains exactly the four compact dashboard blocks", async () => {
+  it("lays the settings tab out as five inline sections", async () => {
     const settings = await source("../src/settings.ts");
     const headings = [
       ...settings.matchAll(
-        /new Setting\(container\)\.setName\("([^"]+)"\)\.setHeading\(\)/g,
+        /new Setting\(container\)\s*\.setName\("([^"]+)"\)\s*\.setHeading\(\)/g,
       ),
     ].map((match) => match[1]);
 
-    expect(headings).toEqual(["Setup", "Sync", "Automations", "Transcription"]);
+    expect(headings).toEqual([
+      "Account",
+      "Syncing",
+      "Transcription",
+      "Automations",
+      "Status",
+    ]);
     const automations = settings.slice(
       settings.indexOf("private renderAutomations("),
-      settings.indexOf("private renderTranscription("),
+      settings.indexOf("private renderStatus("),
     );
     expect(automations).not.toContain(".addText(");
     expect(automations).not.toContain(".addTextArea(");
     expect(automations).not.toContain(".addDropdown(");
   });
 
+  it("renders account, mirror, and paired folder inline in the settings tab", async () => {
+    const settings = await source("../src/settings.ts");
+
+    expect(settings).toContain("renderAccountSection(");
+    expect(settings).toContain(
+      'renderMirrorRow(this.syncPlugin, host, container, "Sync location")',
+    );
+    expect(settings).toContain("renderPairedFolderRow(");
+    expect(settings).toContain('.setButtonText("Select folders")');
+    expect(settings).toContain("previewStopMirroringFolder(");
+    expect(settings).toContain("confirmStopMirroring(");
+    expect(settings).toContain("stopMirroringFolder(");
+  });
+
   it("keeps the Setup flow to four repair rows plus diagnostics", async () => {
     const setup = await source("../src/ui/setup-flow.ts");
+    const flow = setup.slice(setup.indexOf("export const setupFlowView"));
 
-    for (const label of [
-      "Account",
-      "Mirror",
-      "Paired folder",
-      "Transcription",
-      "Diagnostics",
+    for (const section of [
+      "renderAccountSection(plugin, host, container)",
+      "renderMirrorRow(plugin, host, container)",
+      "renderMirroredFoldersRow(plugin, host, container)",
+      "renderPairedFolderRow(plugin, host, container)",
     ]) {
-      expect(setup).toContain(`.setName("${label}")`);
+      expect(flow).toContain(section);
     }
+    expect(flow).toContain('.setName("Transcription")');
+    expect(flow).toContain('.setName("Diagnostics")');
     expect(setup).not.toContain('.setName("Claude Code CLI")');
     expect(setup).not.toContain('.setName("Codex CLI")');
   });

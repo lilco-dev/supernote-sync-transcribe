@@ -1,16 +1,23 @@
-import { App, Platform, PluginSettingTab, Setting } from "obsidian";
+import { App, Notice, Platform, PluginSettingTab, Setting } from "obsidian";
 
 import type SupernoteSyncPlugin from "./main";
 import { DEFAULT_SETTINGS } from "./main";
-import { setupReadiness } from "./onboarding/setup";
 import { sortAutomationList } from "./settings-ux/automation-draft";
 import type { WatchHookDefinition } from "./sync/watch-hooks";
 import { automationEditorView } from "./ui/automation-editor";
+import { confirmStopMirroring } from "./ui/folder-picker-modal";
+import type { MirroredCloudFolder } from "./ui/mirrored-folder-policy";
 import {
+  ConfirmActionModal,
   SettingsFlowModal,
   type SettingsFlowView,
 } from "./ui/settings-flow-modal";
-import { setupFlowView } from "./ui/setup-flow";
+import {
+  renderAccountSection,
+  renderMirrorRow,
+  renderPairedFolderRow,
+  type SectionHost,
+} from "./ui/setup-flow";
 import { transcriptionEditorView } from "./ui/transcription-editor";
 
 const actionLabel = (action: WatchHookDefinition["action"]): string =>
@@ -41,34 +48,76 @@ export class SupernoteSyncSettingTab extends PluginSettingTab {
     new SettingsFlowModal(this.app, view, () => this.display()).open();
   }
 
-  private renderSetup(container: HTMLElement): void {
-    new Setting(container).setName("Setup").setHeading();
-    const readiness = setupReadiness(this.syncPlugin.setupPrerequisites());
-    new Setting(container)
-      .setName(readiness.ready ? "Ready" : `${readiness.missingCount} missing`)
-      .setDesc(
-        readiness.firstBlocker?.detail ??
-          "Account, Mirror, Paired folder, and Transcription can be inspected or changed.",
-      )
-      .addButton((button) =>
-        button
-          .setButtonText("Open setup")
-          .setCta()
-          .onClick(() => this.open(setupFlowView(this.syncPlugin))),
-      );
+  private sectionHost(): SectionHost {
+    return {
+      refresh: () => this.display(),
+      confirm: (title, desc, cta, onConfirm) =>
+        new ConfirmActionModal(
+          this.app,
+          title,
+          desc,
+          cta,
+          onConfirm,
+          "Cancel",
+        ).open(),
+      openFlow: (view) => this.open(view),
+    };
   }
 
-  private renderSync(container: HTMLElement): void {
-    new Setting(container).setName("Sync").setHeading();
+  private renderAccount(container: HTMLElement): void {
+    new Setting(container).setName("Account").setHeading();
+    renderAccountSection(
+      this.syncPlugin,
+      this.sectionHost(),
+      container,
+      this.syncPlugin.isLoggedIn ? "Supernote Cloud" : "Sign in",
+    );
+  }
+
+  private renderSyncing(container: HTMLElement): void {
+    const host = this.sectionHost();
     new Setting(container)
-      .setName("Last sync")
+      .setName("Syncing")
+      .setHeading()
       .setDesc(
-        this.syncPlugin.lastSyncAt
-          ? `${syncOutcomeLabel(this.syncPlugin.lastSyncOutcome)} — ${new Date(
-              this.syncPlugin.lastSyncAt,
-            ).toLocaleString()}`
-          : syncOutcomeLabel(this.syncPlugin.lastSyncOutcome),
+        "What downloads from Supernote Cloud, and how it stays up to date.",
       );
+
+    renderMirrorRow(this.syncPlugin, host, container, "Sync location");
+
+    const folders = this.syncPlugin.mirroredFolders;
+    const browseReason = this.syncPlugin.isLoggedIn
+      ? null
+      : "Sign in to Supernote Cloud first.";
+    new Setting(container)
+      .setName("Folders to sync")
+      .setDesc(
+        folders.length === 0
+          ? "No Cloud folders selected — nothing downloads yet."
+          : "Cloud folders that download into the Mirror. One-way: vault edits are not uploaded.",
+      )
+      .addButton((button) => {
+        button
+          .setButtonText("Select folders")
+          .setDisabled(Boolean(browseReason))
+          .onClick(() =>
+            this.syncPlugin.openCloudBrowser(() => this.display()),
+          );
+        if (browseReason) {
+          button.setTooltip(browseReason);
+        }
+      });
+    for (const folder of folders) {
+      new Setting(container).setName(folder.remotePath).addButton((button) =>
+        button
+          .setIcon("trash-2")
+          .setTooltip("Stop mirroring this folder")
+          .onClick(() => void this.removeMirroredFolder(folder)),
+      );
+    }
+
+    renderPairedFolderRow(this.syncPlugin, host, container);
+
     new Setting(container)
       .setName("Automatic sync")
       .setDesc("Minutes between syncs. Use 0 to turn it off.")
@@ -98,47 +147,6 @@ export class SupernoteSyncSettingTab extends PluginSettingTab {
             }),
           ),
       );
-
-    const browseReason = this.syncPlugin.isLoggedIn
-      ? null
-      : "Sign in to Supernote Cloud first.";
-    new Setting(container)
-      .setName("Mirrored Cloud folders")
-      .setDesc(
-        `${this.syncPlugin.mirroredFoldersDescription} One-way: Cloud changes download into the Mirror folder; vault edits are not uploaded. For two-way sync, use the Paired folder in setup.`,
-      )
-      .addButton((button) => {
-        button
-          .setButtonText("Browse cloud")
-          .setDisabled(Boolean(browseReason))
-          .onClick(() =>
-            this.syncPlugin.openCloudBrowser(() => this.display()),
-          );
-        if (browseReason) {
-          button.setTooltip(browseReason);
-        }
-      });
-    const syncReason = this.syncPlugin.syncBlockingReason;
-    new Setting(container)
-      .setName("Sync now")
-      .setDesc(
-        syncReason ??
-          "Download Mirror changes and synchronize the optional Paired folder.",
-      )
-      .addButton((button) => {
-        button
-          .setCta()
-          .setButtonText("Sync now")
-          .setDisabled(Boolean(syncReason))
-          .onClick(async () => {
-            button.setDisabled(true).setButtonText("Syncing…");
-            await this.syncPlugin.syncMirroredNotebooks();
-            this.display();
-          });
-        if (syncReason) {
-          button.setTooltip(syncReason);
-        }
-      });
     new Setting(container)
       .setName("Default export folder")
       .setDesc(
@@ -154,8 +162,84 @@ export class SupernoteSyncSettingTab extends PluginSettingTab {
       );
   }
 
+  private async removeMirroredFolder(
+    folder: MirroredCloudFolder,
+  ): Promise<void> {
+    try {
+      const preview = await this.syncPlugin.previewStopMirroringFolder(
+        folder.directoryId,
+        folder.remotePath,
+      );
+      if (
+        !(await confirmStopMirroring(
+          this.app,
+          folder.remotePath,
+          preview.remoteIds.length,
+        ))
+      ) {
+        return;
+      }
+      await this.syncPlugin.stopMirroringFolder(
+        folder.directoryId,
+        folder.remotePath,
+        preview,
+      );
+    } catch (error) {
+      new Notice(
+        error instanceof Error ? error.message : "Could not stop mirroring.",
+      );
+    }
+    this.display();
+  }
+
+  private renderTranscription(container: HTMLElement): void {
+    new Setting(container)
+      .setName("Transcription")
+      .setHeading()
+      .setDesc("Turn handwriting in synced notebooks into text.");
+    const row = this.syncPlugin
+      .setupPrerequisites()
+      .find((prerequisite) => prerequisite.id === "transcription");
+    const configuredEngine = this.syncPlugin.settings.transcriptionEngine;
+    const engine = Platform.isDesktopApp ? configuredEngine : "api";
+    const model =
+      engine === "api"
+        ? this.syncPlugin.settings.transcriptionApiModel
+        : engine === "claude"
+          ? this.syncPlugin.settings.transcriptionClaudeModel
+          : engine === "codex"
+            ? this.syncPlugin.settings.transcriptionCodexModel
+            : "";
+    const label =
+      engine === "api"
+        ? "OpenAI-compatible API"
+        : engine === "claude"
+          ? "Claude Code"
+          : engine === "codex"
+            ? "Codex CLI"
+            : "Custom command";
+    new Setting(container)
+      .setName(label)
+      .setDesc(
+        [
+          model ? `Model: ${model}` : null,
+          row?.detail ?? "Configure Transcription.",
+        ]
+          .filter(Boolean)
+          .join(" · "),
+      )
+      .addButton((button) =>
+        button
+          .setButtonText("Configure")
+          .onClick(() => this.open(transcriptionEditorView(this.syncPlugin))),
+      );
+  }
+
   private renderAutomations(container: HTMLElement): void {
-    new Setting(container).setName("Automations").setHeading();
+    new Setting(container)
+      .setName("Automations")
+      .setHeading()
+      .setDesc("Deliver changed notebook pages to a command or agent.");
     const mirroredNotes = this.syncPlugin.getMirroredNotePaths();
     const automations = sortAutomationList(
       this.syncPlugin.settings.watchHooks,
@@ -206,52 +290,55 @@ export class SupernoteSyncSettingTab extends PluginSettingTab {
     );
   }
 
-  private renderTranscription(container: HTMLElement): void {
-    new Setting(container).setName("Transcription").setHeading();
-    const row = this.syncPlugin
-      .setupPrerequisites()
-      .find((prerequisite) => prerequisite.id === "transcription");
-    const configuredEngine = this.syncPlugin.settings.transcriptionEngine;
-    const engine = Platform.isDesktopApp ? configuredEngine : "api";
-    const model =
-      engine === "api"
-        ? this.syncPlugin.settings.transcriptionApiModel
-        : engine === "claude"
-          ? this.syncPlugin.settings.transcriptionClaudeModel
-          : engine === "codex"
-            ? this.syncPlugin.settings.transcriptionCodexModel
-            : "";
-    const label =
-      engine === "api"
-        ? "OpenAI-compatible API"
-        : engine === "claude"
-          ? "Claude Code"
-          : engine === "codex"
-            ? "Codex CLI"
-            : "Custom command";
+  private renderStatus(container: HTMLElement): void {
+    new Setting(container).setName("Status").setHeading();
     new Setting(container)
-      .setName(label)
+      .setName("Last sync")
       .setDesc(
-        [
-          model ? `Model: ${model}` : null,
-          row?.detail ?? "Configure Transcription.",
-        ]
-          .filter(Boolean)
-          .join(" · "),
+        this.syncPlugin.lastSyncAt
+          ? `${syncOutcomeLabel(this.syncPlugin.lastSyncOutcome)} — ${new Date(
+              this.syncPlugin.lastSyncAt,
+            ).toLocaleString()}`
+          : syncOutcomeLabel(this.syncPlugin.lastSyncOutcome),
+      );
+    const syncReason = this.syncPlugin.syncBlockingReason;
+    new Setting(container)
+      .setName("Sync now")
+      .setDesc(
+        syncReason ??
+          "Download Mirror changes and synchronize the optional Paired folder.",
       )
+      .addButton((button) => {
+        button
+          .setCta()
+          .setButtonText("Sync now")
+          .setDisabled(Boolean(syncReason))
+          .onClick(async () => {
+            button.setDisabled(true).setButtonText("Syncing…");
+            await this.syncPlugin.syncMirroredNotebooks();
+            this.display();
+          });
+        if (syncReason) {
+          button.setTooltip(syncReason);
+        }
+      });
+    new Setting(container)
+      .setName("Diagnostics")
+      .setDesc("Copy a secret-free report for a bug report.")
       .addButton((button) =>
         button
-          .setButtonText("Configure")
-          .onClick(() => this.open(transcriptionEditorView(this.syncPlugin))),
+          .setButtonText("Copy diagnostics")
+          .onClick(() => void this.syncPlugin.copyDiagnostics()),
       );
   }
 
   display(): void {
     const { containerEl } = this;
     containerEl.empty();
-    this.renderSetup(containerEl);
-    this.renderSync(containerEl);
-    this.renderAutomations(containerEl);
+    this.renderAccount(containerEl);
+    this.renderSyncing(containerEl);
     this.renderTranscription(containerEl);
+    this.renderAutomations(containerEl);
+    this.renderStatus(containerEl);
   }
 }

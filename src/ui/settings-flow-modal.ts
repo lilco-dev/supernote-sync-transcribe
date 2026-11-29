@@ -8,7 +8,7 @@ export interface SettingsFlowView {
   render(host: SettingsFlowModal, container: HTMLElement): void;
 }
 
-class ConfirmActionModal extends Modal {
+export class ConfirmActionModal extends Modal {
   constructor(
     app: App,
     private readonly title: string,
