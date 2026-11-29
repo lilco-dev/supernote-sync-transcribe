@@ -56,11 +56,6 @@ export const buildExportMarkdown = ({
       formattedTranscription.trimEnd() || "*Transcription failed.*",
       "",
     );
-    if (sourcePageEmbeds) {
-      for (const page of pages) {
-        lines.push(`![[${sourceNotePath}#page=${page.pageNumber}]]`, "");
-      }
-    }
     const devicePages = pages.filter((page) =>
       page.deviceRecognitionText?.trim(),
     );
@@ -91,6 +86,9 @@ export const buildExportMarkdown = ({
   }
   for (const page of pages) {
     lines.push(`### Page ${page.pageNumber}`, "");
+    if (sourcePageEmbeds) {
+      lines.push(`![[${sourceNotePath}#page=${page.pageNumber}]]`, "");
+    }
     if (page.imageVaultPath) {
       lines.push(`![[${page.imageVaultPath}]]`, "");
     }

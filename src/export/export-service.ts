@@ -121,14 +121,13 @@ const formatExportTime = (date: Date): string =>
   `${date.toISOString().slice(0, 16).replace("T", " ")} UTC`;
 
 const isDocumentFormat = (format: ExportFormat): boolean =>
-  format === "formatted-markdown" ||
-  format === "formatted-markdown-pages" ||
-  format === "formatted-markdown-pdf";
+  format === "formatted-markdown" || format === "formatted-markdown-pdf";
 
 const writesMarkdown = (format: ExportFormat): boolean =>
   format === "markdown" ||
   format === "markdown-pdf" ||
   format === "markdown-images" ||
+  format === "formatted-markdown-pages" ||
   isDocumentFormat(format);
 
 const writesPdf = (format: ExportFormat): boolean =>
@@ -426,13 +425,13 @@ export class ExportService {
           remotePath: entry.remotePath,
           exportedAt: formatExportTime(this.now()),
           ...(writesPdf(input.format) ? { pdfVaultPath: plan.pdfPath! } : {}),
+          ...(input.format === "formatted-markdown-pages"
+            ? { sourcePageEmbeds: true }
+            : {}),
           ...(documentMode
             ? {
                 formattedTranscription:
                   formattedTranscription ?? "*Transcription failed.*",
-                ...(input.format === "formatted-markdown-pages"
-                  ? { sourcePageEmbeds: true }
-                  : {}),
                 ...(customPrompt
                   ? { usesCustomDocumentInstructions: true }
                   : {}),

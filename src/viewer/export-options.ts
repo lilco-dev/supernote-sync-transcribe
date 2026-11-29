@@ -58,6 +58,4 @@ export const coerceAvailableExportFormat = (
       : "markdown-images";
 
 export const isDocumentExportFormat = (format: ExportFormat): boolean =>
-  format === "formatted-markdown" ||
-  format === "formatted-markdown-pages" ||
-  format === "formatted-markdown-pdf";
+  format === "formatted-markdown" || format === "formatted-markdown-pdf";

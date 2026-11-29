@@ -688,12 +688,15 @@ describe("ExportService", () => {
     );
   });
 
-  it("exports a formatted document with page embeds and no image files", async () => {
+  it("interleaves page embeds with each page's transcript and no image files", async () => {
     const vault = createVault();
     const service = createService(vault, {
       ocr: preparedOcr(async () => ({
-        pageText: new Map(),
-        documentText: "# Journal",
+        pageText: new Map([
+          [3, "Page three text"],
+          [4, "Page four text"],
+        ]),
+        documentText: null,
         failedPages: [],
         errors: [],
       })),
@@ -712,10 +715,16 @@ describe("ExportService", () => {
     expect(result.paths).toEqual(["Journal/embeds.md"]);
     expect([...vault.binary.keys()]).toEqual([rawNotePath]);
     const markdown = vault.text.get("Journal/embeds.md")!;
-    expect(markdown.indexOf("# Journal")).toBeLessThan(
-      markdown.indexOf(`![[${rawNotePath}#page=3]]`),
-    );
+    expect(markdown).toContain(`![[${rawNotePath}#page=3]]`);
+    expect(markdown).toContain("Page three text");
     expect(markdown).toContain(`![[${rawNotePath}#page=4]]`);
+    expect(markdown).toContain("Page four text");
+    expect(markdown.indexOf("#page=3")).toBeLessThan(
+      markdown.indexOf("Page three text"),
+    );
+    expect(markdown.indexOf("Page three text")).toBeLessThan(
+      markdown.indexOf("#page=4"),
+    );
     expect(markdown).not.toContain(".png");
   });
 
