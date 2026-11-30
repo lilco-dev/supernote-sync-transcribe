@@ -1,6 +1,6 @@
 {
   "name": "supernote-sync-transcribe",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Sync Supernote Cloud notebooks into your vault, read and embed them, and transcribe handwriting to Markdown with AI OCR (Mistral, OpenAI)",
   "type": "module",
   "main": "main.js",
