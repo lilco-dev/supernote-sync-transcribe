@@ -429,7 +429,7 @@ export class SupernoteSyncSettingTab extends PluginSettingTab {
           fragment.appendText("Found a bug or have an idea? ");
           fragment.createEl("a", {
             text: "File an issue on GitHub",
-            href: "https://github.com/pgebheim/supernote-sync-transcribe/issues",
+            href: "https://github.com/lilco-dev/supernote-sync-transcribe/issues",
           });
           fragment.appendText(".");
         }),

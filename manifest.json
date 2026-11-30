@@ -5,6 +5,6 @@
   "minAppVersion": "1.11.0",
   "description": "Sync Supernote Cloud notebooks into your vault, read and embed them, and transcribe handwriting to Markdown with AI OCR (Mistral, OpenAI).",
   "author": "pgebheim",
-  "authorUrl": "https://github.com/pgebheim/supernote-sync-transcribe",
+  "authorUrl": "https://github.com/lilco-dev/supernote-sync-transcribe",
   "isDesktopOnly": false
 }
