@@ -1,6 +1,6 @@
 {
   "id": "supernote-sync-transcribe",
-  "name": "Supernote Sync & Transcribe",
+  "name": "Supernote Sync and Transcribe",
   "version": "1.0.0",
   "minAppVersion": "1.11.0",
   "description": "Sync Supernote Cloud notebooks into your vault, read and embed them, and transcribe handwriting to Markdown with AI OCR (Mistral, OpenAI).",
