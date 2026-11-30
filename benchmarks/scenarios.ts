@@ -1337,7 +1337,7 @@ const manifestVaultIo = async (
   options: ScenarioOptions,
 ): Promise<ScenarioObservation> => {
   const files = options.profile === "smoke" ? 20 : REFERENCE_SYNC_FILES;
-  const manifestPath = "Supernote/.sync-manifest.json";
+  const manifestPath = "Supernote/sync-manifest.json";
   const initialManifest: SyncManifest = {
     version: 1,
     files: {

@@ -88,7 +88,9 @@ import { SupernoteSyncView, SYNC_VIEW_TYPE } from "./ui/sync-view";
 import { ChecksumService } from "./sync/checksum-service";
 import {
   loadManifest,
+  migrateLegacyManifest,
   saveManifest,
+  syncManifestPath,
   SyncManifestTransaction,
   type ExportFormat,
   type SyncManifest,
@@ -662,6 +664,23 @@ export default class SupernoteSyncPlugin extends Plugin {
       this.app.vault,
       this.app.fileManager,
     );
+    // Obsidian Sync skips vault dotfiles, so the manifest moved from
+    // `.sync-manifest.json` to a syncable name. Copy any legacy manifest
+    // before the first sync; a failure here must not block plugin load.
+    try {
+      const manifestFolder = normalizeOptionalRelativePath(
+        this.data.settings.targetFolder,
+      );
+      if (manifestFolder) {
+        await migrateLegacyManifest(this.vaultStore, manifestFolder);
+      }
+    } catch (error) {
+      console.warn("Supernote manifest migration failed", error);
+      new Notice(
+        "Could not move the Supernote sync manifest to its new file name. Sync may re-download mirrored files.",
+        10_000,
+      );
+    }
     this.runConsole = new RunConsoleController(
       this.app,
       this.runs,
@@ -1136,7 +1155,7 @@ export default class SupernoteSyncPlugin extends Plugin {
     try {
       const manifest = await loadManifest(
         this.vaultStore,
-        `${source}/.sync-manifest.json`,
+        syncManifestPath(source),
       );
       await moveMirrorTransaction(
         {
@@ -1388,12 +1407,8 @@ export default class SupernoteSyncPlugin extends Plugin {
     );
     const mirroredFileCount = mirrorFolder
       ? Object.keys(
-          (
-            await loadManifest(
-              this.vaultStore,
-              `${mirrorFolder}/.sync-manifest.json`,
-            )
-          ).files,
+          (await loadManifest(this.vaultStore, syncManifestPath(mirrorFolder)))
+            .files,
         ).length
       : 0;
     return renderDiagnosticsReport({

@@ -1,4 +1,4 @@
-import type { SyncManifest } from "./manifest";
+import { syncManifestPath, type SyncManifest } from "./manifest";
 
 export interface MirrorMoveInput {
   source: string;
@@ -94,7 +94,7 @@ export const moveMirrorTransaction = async (
     await operations.moveFolder(input.source, input.destination);
     moved = true;
     await operations.writeManifest(
-      `${state.targetFolder}/.sync-manifest.json`,
+      syncManifestPath(state.targetFolder),
       state.manifest,
     );
     await operations.saveState(state);
@@ -104,7 +104,7 @@ export const moveMirrorTransaction = async (
       try {
         await operations.rollbackFolder(input.destination, input.source);
         await operations.writeManifest(
-          `${normalized(input.source)}/.sync-manifest.json`,
+          syncManifestPath(normalized(input.source)),
           input.manifest,
         );
         await operations.restoreDestination(input.destination);

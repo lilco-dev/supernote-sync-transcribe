@@ -41,6 +41,36 @@ export const emptyManifest = (): SyncManifest => ({
   files: {},
 });
 
+export const SYNC_MANIFEST_FILENAME = "sync-manifest.json";
+export const LEGACY_SYNC_MANIFEST_FILENAME = ".sync-manifest.json";
+
+export const syncManifestPath = (targetFolder: string): string =>
+  `${targetFolder}/${SYNC_MANIFEST_FILENAME}`;
+
+export const legacySyncManifestPath = (targetFolder: string): string =>
+  `${targetFolder}/${LEGACY_SYNC_MANIFEST_FILENAME}`;
+
+/**
+ * Copies a legacy dotfile manifest to the syncable non-dotfile path.
+ * The legacy file is left in place as a backup; when both exist the new
+ * file wins and nothing is changed. Returns true when a copy was written.
+ */
+export const migrateLegacyManifest = async (
+  vault: VaultStore,
+  targetFolder: string,
+): Promise<boolean> => {
+  const path = syncManifestPath(targetFolder);
+  if (await vault.exists(path)) {
+    return false;
+  }
+  const legacy = await vault.readText(legacySyncManifestPath(targetFolder));
+  if (legacy === null) {
+    return false;
+  }
+  await vault.writeText(path, legacy);
+  return true;
+};
+
 const serializedManifest = (manifest: SyncManifest): string =>
   `${JSON.stringify(manifest, null, 2)}\n`;
 

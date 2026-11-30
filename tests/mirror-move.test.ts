@@ -81,7 +81,7 @@ describe("Mirror move", () => {
     expect(calls).toEqual([
       "preflight",
       "move",
-      "manifest:Archive/Supernote/.sync-manifest.json",
+      "manifest:Archive/Supernote/sync-manifest.json",
       "save",
     ]);
   });
@@ -121,10 +121,10 @@ describe("Mirror move", () => {
 
     expect(calls).toEqual([
       "move",
-      "manifest:Archive/Supernote/.sync-manifest.json:Archive/Supernote/Note/Journal.note",
+      "manifest:Archive/Supernote/sync-manifest.json:Archive/Supernote/Note/Journal.note",
       "save",
       "rollback",
-      "manifest:supernote/.sync-manifest.json:supernote/Note/Journal.note",
+      "manifest:supernote/sync-manifest.json:supernote/Note/Journal.note",
       "restore",
     ]);
   });
@@ -196,8 +196,8 @@ describe("Mirror move", () => {
     expect(folder).toBe("supernote");
     expect(saveState).not.toHaveBeenCalled();
     expect(written).toEqual([
-      "Archive/Supernote/.sync-manifest.json:Archive/Supernote/Note/Journal.note",
-      "supernote/.sync-manifest.json:supernote/Note/Journal.note",
+      "Archive/Supernote/sync-manifest.json:Archive/Supernote/Note/Journal.note",
+      "supernote/sync-manifest.json:supernote/Note/Journal.note",
     ]);
   });
 

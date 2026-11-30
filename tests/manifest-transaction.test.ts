@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { SupernoteAuthExpiredError } from "../src/cloud/client";
 import {
   loadManifest,
+  migrateLegacyManifest,
   saveManifest,
   SyncManifestTransaction,
   type SyncManifestFile,
@@ -53,7 +54,7 @@ const entry = (id: string): SyncManifestFile => ({
 describe("SyncManifestTransaction", () => {
   it("loads once and saves one caller-owned manifest on success", async () => {
     const vault = new MemoryVault();
-    const path = "supernote/.sync-manifest.json";
+    const path = "supernote/sync-manifest.json";
     vault.text.set(
       path,
       JSON.stringify({ version: 1, files: { existing: entry("existing") } }),
@@ -90,7 +91,7 @@ describe("SyncManifestTransaction", () => {
 
   it("saves completed and unrelated entries before propagating a fatal error", async () => {
     const vault = new MemoryVault();
-    const path = "supernote/.sync-manifest.json";
+    const path = "supernote/sync-manifest.json";
     vault.text.set(
       path,
       JSON.stringify({ version: 1, files: { existing: entry("existing") } }),
@@ -117,7 +118,7 @@ describe("SyncManifestTransaction", () => {
   it("preserves a concurrent entry when metadata revision is unchanged", async () => {
     const vault = new MemoryVault();
     vi.spyOn(vault, "getRevision").mockResolvedValue("same-revision");
-    const path = "supernote/.sync-manifest.json";
+    const path = "supernote/sync-manifest.json";
     vault.text.set(
       path,
       JSON.stringify({ version: 1, files: { existing: entry("existing") } }),
@@ -144,7 +145,7 @@ describe("SyncManifestTransaction", () => {
 
   it("preserves a concurrent remote-id replacement left untouched by the transaction", async () => {
     const vault = new MemoryVault();
-    const path = "supernote/.sync-manifest.json";
+    const path = "supernote/sync-manifest.json";
     vault.text.set(
       path,
       JSON.stringify({ version: 1, files: { existing: entry("existing") } }),
@@ -179,7 +180,7 @@ describe("SyncManifestTransaction", () => {
 
   it("preserves a concurrent deletion left untouched by the transaction", async () => {
     const vault = new MemoryVault();
-    const path = "supernote/.sync-manifest.json";
+    const path = "supernote/sync-manifest.json";
     vault.text.set(
       path,
       JSON.stringify({ version: 1, files: { existing: entry("existing") } }),
@@ -204,7 +205,7 @@ describe("SyncManifestTransaction", () => {
 
   it("carries concurrent state across a replaced remote id", async () => {
     const vault = new MemoryVault();
-    const path = "supernote/.sync-manifest.json";
+    const path = "supernote/sync-manifest.json";
     vault.text.set(
       path,
       JSON.stringify({ version: 1, files: { existing: entry("existing") } }),
@@ -244,7 +245,7 @@ describe("SyncManifestTransaction", () => {
 
   it("keeps a conflicting export state atomic", async () => {
     const vault = new MemoryVault();
-    const path = "supernote/.sync-manifest.json";
+    const path = "supernote/sync-manifest.json";
     const existing = entry("existing");
     existing.lastExport = {
       destination: "Exports/baseline",
@@ -276,5 +277,48 @@ describe("SyncManifestTransaction", () => {
         },
       },
     });
+  });
+});
+
+describe("migrateLegacyManifest", () => {
+  const legacyPath = "supernote/.sync-manifest.json";
+  const path = "supernote/sync-manifest.json";
+  const legacyContent = JSON.stringify({
+    version: 1,
+    files: { existing: entry("existing") },
+  });
+
+  it("copies a legacy dotfile manifest to the syncable path", async () => {
+    const vault = new MemoryVault();
+    vault.text.set(legacyPath, legacyContent);
+
+    await expect(migrateLegacyManifest(vault, "supernote")).resolves.toBe(true);
+
+    expect(vault.text.get(path)).toBe(legacyContent);
+    expect(vault.text.get(legacyPath)).toBe(legacyContent);
+  });
+
+  it("prefers the new manifest and leaves the legacy file untouched", async () => {
+    const vault = new MemoryVault();
+    const currentContent = JSON.stringify({ version: 1, files: {} });
+    vault.text.set(path, currentContent);
+    vault.text.set(legacyPath, legacyContent);
+
+    await expect(migrateLegacyManifest(vault, "supernote")).resolves.toBe(
+      false,
+    );
+
+    expect(vault.text.get(path)).toBe(currentContent);
+    expect(vault.text.get(legacyPath)).toBe(legacyContent);
+  });
+
+  it("does nothing when neither manifest exists", async () => {
+    const vault = new MemoryVault();
+
+    await expect(migrateLegacyManifest(vault, "supernote")).resolves.toBe(
+      false,
+    );
+
+    expect(vault.text.size).toBe(0);
   });
 });

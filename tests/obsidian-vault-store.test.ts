@@ -42,12 +42,10 @@ describe("ObsidianVaultStore", () => {
 
     const store = new ObsidianVaultStore(vault, fileManager());
 
-    await expect(store.readText("supernote/.sync-manifest.json")).resolves.toBe(
+    await expect(store.readText("supernote/sync-manifest.json")).resolves.toBe(
       '{"version":1,"files":{}}',
     );
-    expect(adapter.exists).toHaveBeenCalledWith(
-      "supernote/.sync-manifest.json",
-    );
+    expect(adapter.exists).toHaveBeenCalledWith("supernote/sync-manifest.json");
   });
 
   it("reads a hidden manifest revision without reading its contents", async () => {
@@ -64,7 +62,7 @@ describe("ObsidianVaultStore", () => {
     const store = new ObsidianVaultStore(vault, fileManager());
 
     await expect(
-      store.getRevision("supernote/.sync-manifest.json"),
+      store.getRevision("supernote/sync-manifest.json"),
     ).resolves.toBe("42:7");
     expect(adapter.read).not.toHaveBeenCalled();
     expect(adapter.readBinary).not.toHaveBeenCalled();

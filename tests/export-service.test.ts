@@ -59,7 +59,7 @@ class MemoryVault implements VaultStore {
 }
 
 const rawNotePath = "supernote/Note/Journal/2026/7 July 2026.note";
-const manifestPath = "supernote/.sync-manifest.json";
+const manifestPath = "supernote/sync-manifest.json";
 
 const createVault = (): MemoryVault => {
   const vault = new MemoryVault();

@@ -16,6 +16,7 @@ import { mergeTranscript, storedPageFingerprints } from "./transcript-merge";
 import {
   loadManifest,
   saveManifest,
+  syncManifestPath,
   type ExportFormat,
   type SyncManifestFile,
 } from "../sync/manifest";
@@ -793,7 +794,7 @@ export class ExportService {
     rawNotePath: string;
   }> {
     const rawNotePath = normalizeRelativePath(rawPath);
-    const manifestPath = `${this.targetFolder}/.sync-manifest.json`;
+    const manifestPath = syncManifestPath(this.targetFolder);
     const manifest = await loadManifest(this.vault, manifestPath);
     const entry = Object.values(manifest.files).find(
       (candidate) =>

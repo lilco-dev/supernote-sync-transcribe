@@ -1,5 +1,9 @@
 import { normalizePath, TFile, type TAbstractFile, type Vault } from "obsidian";
 
+import {
+  LEGACY_SYNC_MANIFEST_FILENAME,
+  SYNC_MANIFEST_FILENAME,
+} from "./manifest";
 import type { VaultStore } from "./vault-store";
 
 interface TrashFilePort {
@@ -199,7 +203,8 @@ export class ObsidianVaultStore implements VaultStore {
   private isPluginMetadataPath(path: string): boolean {
     const name = path.split("/").at(-1) ?? "";
     return (
-      name === ".sync-manifest.json" ||
+      name === SYNC_MANIFEST_FILENAME ||
+      name === LEGACY_SYNC_MANIFEST_FILENAME ||
       name.startsWith(".supernote-write-check-")
     );
   }

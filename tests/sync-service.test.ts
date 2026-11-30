@@ -332,7 +332,7 @@ describe("SyncService mirror", () => {
       expect.objectContaining({ transfer: "copy" }),
     );
     expect(
-      JSON.parse(vault.text.get("supernote/.sync-manifest.json") ?? "{}"),
+      JSON.parse(vault.text.get("supernote/sync-manifest.json") ?? "{}"),
     ).toEqual({
       version: 1,
       files: {
@@ -462,7 +462,7 @@ describe("SyncService mirror", () => {
     };
     await first.service.mirrorFile(input);
     const manifest = JSON.parse(
-      vault.text.get("supernote/.sync-manifest.json") ?? "{}",
+      vault.text.get("supernote/sync-manifest.json") ?? "{}",
     ) as {
       files: Record<string, Record<string, unknown>>;
     };
@@ -481,7 +481,7 @@ describe("SyncService mirror", () => {
       },
       documents: {},
     };
-    vault.text.set("supernote/.sync-manifest.json", JSON.stringify(manifest));
+    vault.text.set("supernote/sync-manifest.json", JSON.stringify(manifest));
     vault.text.set("Journal/entry.md", "User-owned snapshot");
 
     const changed = createService(vault, {
@@ -492,7 +492,7 @@ describe("SyncService mirror", () => {
 
     expect(vault.text.get("Journal/entry.md")).toBe("User-owned snapshot");
     const updated = JSON.parse(
-      vault.text.get("supernote/.sync-manifest.json") ?? "{}",
+      vault.text.get("supernote/sync-manifest.json") ?? "{}",
     ) as {
       files: Record<string, Record<string, unknown>>;
     };
@@ -568,7 +568,7 @@ describe("SyncService mirror", () => {
     });
     vault.binary.set("supernote/Document/file.txt", edited);
     vault.text.set(
-      "supernote/.sync-manifest.json",
+      "supernote/sync-manifest.json",
       JSON.stringify({
         version: 1,
         files: {

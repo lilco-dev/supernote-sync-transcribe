@@ -10,6 +10,7 @@ import {
 import {
   loadManifest,
   saveManifest,
+  syncManifestPath,
   type SyncManifest,
   type SyncManifestFile,
 } from "./manifest";
@@ -177,7 +178,7 @@ export class SyncService {
   }
 
   get manifestPath(): string {
-    return `${this.targetFolder}/.sync-manifest.json`;
+    return syncManifestPath(this.targetFolder);
   }
 
   planMirrorPaths(inputs: Iterable<FileMirror>, manifest?: SyncManifest): void {
