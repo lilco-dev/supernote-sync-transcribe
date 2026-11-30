@@ -1,7 +1,7 @@
 {
-  "name": "supernote-cloud-sync",
-  "version": "2.0.0-fork.3",
-  "description": "Sync Supernote Cloud, read and embed notebooks, export or transcribe pages, automate changes, and optionally send files back",
+  "name": "supernote-sync-transcribe",
+  "version": "1.0.0",
+  "description": "Sync Supernote Cloud notebooks into your vault, read and embed them, and transcribe handwriting to Markdown with AI OCR (Mistral, OpenAI)",
   "type": "module",
   "main": "main.js",
   "license": "GPL-3.0-or-later",
@@ -60,5 +60,6 @@
     "overrides": {
       "supernote-typescript@0.7.3>image-js": "-"
     }
-  }
+  },
+  "author": "pgebheim"
 }

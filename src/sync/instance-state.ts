@@ -35,7 +35,7 @@ export interface LegacyInstanceState {
   autoSyncMinutes?: unknown;
 }
 
-const STORAGE_KEY = "supernote-cloud-sync:instance-state";
+const STORAGE_KEY = "supernote-sync-transcribe:instance-state";
 
 export const emptyInstanceState = (): InstanceState => ({
   version: 1,

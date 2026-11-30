@@ -4,7 +4,7 @@ import type SupernoteSyncPlugin from "../main";
 import { durationLabel, groupRunsByNote } from "../run/run-format";
 import type { RunStatus } from "../run/run-registry";
 
-export const SYNC_VIEW_TYPE = "supernote-cloud-sync-view";
+export const SYNC_VIEW_TYPE = "supernote-sync-transcribe-view";
 
 // app.setting (open the settings window on a specific tab) is real but not
 // in obsidian.d.ts; feature-detected at the call site rather than assumed.

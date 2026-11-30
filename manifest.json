@@ -1,10 +1,10 @@
 {
-  "id": "supernote-cloud-sync",
-  "name": "Supernote Cloud Sync",
-  "version": "2.0.0-fork.3",
+  "id": "supernote-sync-transcribe",
+  "name": "Supernote Sync & Transcribe",
+  "version": "1.0.0",
   "minAppVersion": "1.11.0",
-  "description": "Sync Supernote Cloud, read and embed notebooks, export or transcribe pages, automate changes, and optionally send files back.",
-  "author": "raaneem",
-  "fundingUrl": "https://ko-fi.com/raaneem",
+  "description": "Sync Supernote Cloud notebooks into your vault, read and embed them, and transcribe handwriting to Markdown with AI OCR (Mistral, OpenAI).",
+  "author": "pgebheim",
+  "authorUrl": "https://github.com/pgebheim/supernote-sync-transcribe",
   "isDesktopOnly": false
 }
