@@ -194,6 +194,13 @@ export class SupernoteSyncView extends ItemView {
       }
     });
 
+    if (blockingReason) {
+      contentEl.createDiv({
+        cls: "sncloud-sync-meta sncloud-sync-blocking-reason",
+        text: blockingReason,
+      });
+    }
+
     contentEl.createDiv({
       cls: "sncloud-sync-meta",
       text: this.syncPlugin.lastSyncAt

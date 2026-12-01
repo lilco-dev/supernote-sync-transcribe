@@ -1374,6 +1374,10 @@ body.supernote-mobile-reader-active .mobile-navbar {
   margin-bottom: var(--size-4-1);
 }
 
+.sncloud-sync-blocking-reason {
+  color: var(--text-warning);
+}
+
 /* margin-top: auto pins the controls (and everything after) to the bottom. */
 .sncloud-sync-controls {
   display: flex;

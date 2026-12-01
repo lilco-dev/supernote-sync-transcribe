@@ -472,6 +472,10 @@ export default class SupernoteSyncPlugin extends Plugin {
 
   private setSyncInProgress(value: boolean): void {
     this.syncInProgress = value;
+    this.notifySyncStatusChange();
+  }
+
+  private notifySyncStatusChange(): void {
     for (const listener of this.syncStatusListeners) {
       listener();
     }
@@ -519,6 +523,7 @@ export default class SupernoteSyncPlugin extends Plugin {
   async onload(): Promise<void> {
     this.app.workspace.onLayoutReady(() => {
       this.workspaceLayoutReady = true;
+      void this.autoVerifyMirrorFolder();
     });
     const stored = (await this.loadData()) as
       | (Partial<PluginData> & {
@@ -1100,6 +1105,39 @@ export default class SupernoteSyncPlugin extends Plugin {
         codex: this.agentBinaryStatus("codex"),
       },
     });
+  }
+
+  // On a device that syncs from another, the sync location already travels with
+  // the synced settings, so verify it on load instead of making the user pick
+  // the folder again. Skipped when the folder isn't present locally (selective
+  // sync may have excluded it) — then the user still chooses it manually.
+  private async autoVerifyMirrorFolder(): Promise<void> {
+    if (this.data.verifiedMirrorFolder) {
+      return;
+    }
+    const target = normalizeOptionalRelativePath(
+      this.data.settings.targetFolder,
+    );
+    if (
+      !target ||
+      !(this.app.vault.getAbstractFileByPath(target) instanceof TFolder)
+    ) {
+      return;
+    }
+    try {
+      await verifyWritableFolder(
+        this.vaultStore,
+        target,
+        `.supernote-write-check-${Date.now()}-${Math.random()
+          .toString(36)
+          .slice(2)}`,
+      );
+    } catch {
+      return;
+    }
+    this.data = { ...this.data, verifiedMirrorFolder: target };
+    await this.persistData(this.data);
+    this.notifySyncStatusChange();
   }
 
   async chooseMirrorFolder(path: string): Promise<boolean> {
