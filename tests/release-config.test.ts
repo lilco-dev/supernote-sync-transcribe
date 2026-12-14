@@ -11,6 +11,7 @@ describe("release repository configuration", () => {
     const workflow = await source("../.github/workflows/check.yml");
 
     expect(ci).toContain("uses: ./.github/workflows/check.yml");
+    expect(ci).toContain('branches: ["**"]');
     expect(workflow).toContain("windows-latest");
     expect(workflow).toContain("ubuntu-latest");
     expect(workflow).toContain("macos-latest");
@@ -19,11 +20,17 @@ describe("release repository configuration", () => {
     expect(workflow).not.toContain("plugin/pnpm-lock.yaml");
   });
 
-  it("creates only a draft after the full release matrix", async () => {
+  it("creates an attested Ubuntu draft with changelog notes", async () => {
     const workflow = await source("../.github/workflows/release.yml");
 
-    expect(workflow).toContain("uses: ./.github/workflows/check.yml");
-    expect(workflow).toContain("needs: check");
+    expect(workflow).toContain("runs-on: ubuntu-latest");
+    expect(workflow).toContain("run: pnpm check");
+    expect(workflow).not.toContain("macos-latest");
+    expect(workflow).toContain("uses: actions/attest@v4");
+    expect(workflow).toContain("id-token: write");
+    expect(workflow).toContain("attestations: write");
+    expect(workflow).toContain("body_path: release-notes.md");
+    expect(workflow).toContain("test -s release-notes.md");
     expect(workflow).toContain("draft: true");
     expect(workflow).toContain("main.js");
     expect(workflow).toContain("manifest.json");

@@ -80,6 +80,11 @@ Supernote Sync & Transcribe stands on the work of two projects:
 - **[supernote-typescript](https://github.com/philips/supernote-typescript)** —
   the `.note` parsing library that decodes notebooks.
 
+## Contributing
+
+See [Contributing](CONTRIBUTING.md), [Security](SECURITY.md), and the
+[Code of Conduct](CODE_OF_CONDUCT.md).
+
 ## License
 
 [GPL-3.0-or-later](LICENSE), inherited from supernote-cloud-sync. The canvas
